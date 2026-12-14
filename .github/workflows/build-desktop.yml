@@ -40,7 +40,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "v${VERSION}"
           git push -f origin "v${VERSION}"
-          gh release create "v${VERSION}" --draft --target "${GITHUB_SHA}" --title "BILY v${VERSION}" --notes "Automated Windows build for BILY (Bible and Lyrics) v${VERSION}."
+          if ! gh release view "v${VERSION}" >/dev/null 2>&1; then
+            gh release create "v${VERSION}" --draft --target "${GITHUB_SHA}" --title "BILY v${VERSION}" --notes "Automated Windows build for BILY (Bible and Lyrics) v${VERSION}."
+          fi
 
       - name: Build & Upload Windows Release (.exe + latest.yml)
         shell: bash
@@ -51,10 +53,10 @@ jobs:
         run: |
           if [ -z "${WIN_CSC_LINK}" ]; then
             export CSC_IDENTITY_AUTO_DISCOVERY="false"
-            echo "No WIN_CSC_LINK secret configured — building with embedded publisher metadata (Edric Teo) without Authenticode signature."
+            echo "No WIN_CSC_LINK secret configured - building with embedded Edric Teo metadata (unsigned)."
           else
             export CSC_IDENTITY_AUTO_DISCOVERY="true"
-            echo "WIN_CSC_LINK secret detected — signing Windows executables and installers as Edric Teo."
+            echo "WIN_CSC_LINK secret detected - signing Windows executables and installers."
           fi
 
           node -e '
@@ -62,6 +64,12 @@ jobs:
             const cfg = JSON.parse(fs.readFileSync("electron-builder.json", "utf8"));
             const [owner, repo] = (process.env.GITHUB_REPOSITORY || "").split("/");
             cfg.publish = [{ provider: "github", owner, repo, releaseType: "draft" }];
+            const hasCert = Boolean(process.env.WIN_CSC_LINK && process.env.WIN_CSC_LINK.trim());
+            cfg.win = cfg.win || {};
+            cfg.win.verifyUpdateCodeSignature = hasCert;
+            if (!hasCert) {
+              delete cfg.win.publisherName;
+            }
             fs.writeFileSync("electron-builder.ci.json", JSON.stringify(cfg, null, 2));
           '
           npx vite build

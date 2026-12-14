@@ -1,7 +1,7 @@
 {
   "appId": "com.edricteo.bily",
   "productName": "BILY",
-  "copyright": "Copyright © 2026 Edric Teo",
+  "copyright": "Copyright (c) 2026 Edric Teo",
   "publish": [
     {
       "provider": "github",
@@ -19,9 +19,9 @@
     "package.json"
   ],
   "win": {
-    "icon": "electron/icon.png",
-    "publisherName": ["Edric Teo"],
+    "icon": "electron/icon.ico",
     "legalTrademarks": "Edric Teo",
+    "verifyUpdateCodeSignature": false,
     "target": [
       {
         "target": "nsis",
@@ -37,10 +37,10 @@
     "oneClick": false,
     "allowToChangeInstallationDirectory": true,
     "shortcutName": "BILY",
-    "uninstallDisplayName": "BILY — Bible and Lyrics",
-    "installerIcon": "electron/icon.png",
-    "uninstallerIcon": "electron/icon.png",
-    "installerHeaderIcon": "electron/icon.png",
+    "uninstallDisplayName": "BILY - Bible and Lyrics",
+    "installerIcon": "electron/icon.ico",
+    "uninstallerIcon": "electron/icon.ico",
+    "installerHeaderIcon": "electron/icon.ico",
     "artifactName": "BILY-Setup-${version}.${ext}"
   },
   "portable": {
