@@ -7,7 +7,10 @@ import type {
   UserPreferences,
 } from '../types/models';
 
-export const APP_NAME = 'ET BSP';
+export const APP_NAME = 'BILY';
+export const APP_SUBTITLE = 'Bible and Lyrics';
+export const APP_ICON_URL =
+  'https://firebasestorage.googleapis.com/v0/b/et-core-f7d05.firebasestorage.app/o/webfileshare%2FBILY%20APP%20FAV.png?alt=media&token=b3ddc8ba-ac65-47b3-9464-3c700d6f6647';
 export const APP_VERSION = '1.1.0';
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
@@ -22,6 +25,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   backgroundVideoUrl: '',
   backgroundOpacity: 1,
   transition: 'fade',
+  bibleTransition: 'fade',
   transitionDurationMs: 320,
   fontFamily: 'Plus Jakarta Sans',
   fullscreenFontSizePx: 64,
@@ -48,6 +52,9 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   lowerThirdBlur: true,
   defaultBibleBackgroundColor: '#0b245b',
   defaultSongBackgroundColor: '#0d1017',
+  showSongDetails: false,
+  showSongArtist: true,
+  songDetailsPosition: 'bottom-left',
 };
 
 export function normalizeDisplaySettings(
@@ -90,6 +97,10 @@ export function normalizeDisplaySettings(
     typeof merged.textPaddingRightPx === 'number' && Number.isFinite(merged.textPaddingRightPx)
       ? Math.max(0, merged.textPaddingRightPx)
       : 0;
+  merged.bibleTransition = raw?.bibleTransition || merged.transition || 'fade';
+  merged.showSongDetails = Boolean(raw?.showSongDetails ?? false);
+  merged.showSongArtist = raw?.showSongArtist !== false;
+  merged.songDetailsPosition = raw?.songDetailsPosition || 'bottom-left';
   return merged;
 }
 
@@ -190,6 +201,7 @@ export const DEFAULT_USER_PREFERENCES: UserPreferences = {
   uiRowHeightPx: 54,
   quickActionsOpen: true,
   defaultTranslationId: '',
+  bibleBookSortOrder: 'chronological',
   updateRepoUrl: '',
   songbookAutoMerge: false,
   shortcuts: {

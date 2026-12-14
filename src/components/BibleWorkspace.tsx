@@ -7,15 +7,18 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  BibleBookSortOrder,
   BibleDisplayMode,
   BibleTranslation,
   LowerThirdPosition,
   PresentationState,
+  TransitionType,
 } from '../types/models';
 import {
   getBookAutocompleteSuggestions,
   parseBibleReference,
   resolveCanonicalBookName,
+  sortBibleBooks,
 } from '../utils/bibleEngine';
 
 interface BibleWorkspaceProps {
@@ -31,6 +34,9 @@ interface BibleWorkspaceProps {
   onChangeBibleDisplayMode: (mode: BibleDisplayMode) => void;
   lowerThirdPosition: LowerThirdPosition;
   onChangeLowerThirdPosition: (pos: LowerThirdPosition) => void;
+  bibleTransition: TransitionType;
+  onChangeBibleTransition: (transition: TransitionType) => void;
+  bibleBookSortOrder: BibleBookSortOrder;
   presentation: PresentationState;
   onOpenImportBible: () => void;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -49,6 +55,9 @@ export const BibleWorkspace: React.FC<BibleWorkspaceProps> = ({
   onChangeBibleDisplayMode,
   lowerThirdPosition,
   onChangeLowerThirdPosition,
+  bibleTransition,
+  onChangeBibleTransition,
+  bibleBookSortOrder,
   presentation,
   onOpenImportBible,
   searchInputRef,
@@ -64,7 +73,10 @@ export const BibleWorkspace: React.FC<BibleWorkspaceProps> = ({
     [translations, selectedTranslationId]
   );
 
-  const availableBooks = activeTranslation?.books || [];
+  const availableBooks = useMemo(
+    () => sortBibleBooks(activeTranslation?.books || [], bibleBookSortOrder),
+    [activeTranslation, bibleBookSortOrder]
+  );
   const activeBookObj =
     availableBooks.find(
       (b) =>
@@ -211,6 +223,21 @@ export const BibleWorkspace: React.FC<BibleWorkspaceProps> = ({
                 </button>
               </div>
             )}
+
+            <select
+              aria-label="Bible slide animation"
+              title="Bible slide transition animation"
+              value={bibleTransition}
+              onChange={(e) => onChangeBibleTransition(e.target.value as TransitionType)}
+              className="rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:outline-none focus:border-blue-500"
+            >
+              <option value="fade">Anim: Fade</option>
+              <option value="slide">Anim: Slide Up</option>
+              <option value="slide-left">Anim: Slide Left</option>
+              <option value="zoom">Anim: Zoom</option>
+              <option value="blur-fade">Anim: Soft Blur</option>
+              <option value="cut">Anim: Cut</option>
+            </select>
 
             <button
               type="button"

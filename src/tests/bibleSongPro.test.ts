@@ -9,11 +9,14 @@ import {
   parseBibleReference,
   parseBibleXML,
   sanitizeBibleTranslation,
+  sortBibleBooks,
   sortTranslationsNltFirstNivSecond,
 } from '../utils/bibleEngine';
 import {
   computeSongSlides,
+  describeLyricCursorLocation,
   getSongCategory,
+  insertLyricBreakAtLocation,
   parseSongTXT,
   partitionSongsByCategory,
   songToRawText,
@@ -831,4 +834,74 @@ describe('Songs General vs Demos Split', () => {
     ]);
   });
 });
+
+describe('BILY Features: Book Sorting, Lyric Break Helper & Display Defaults', () => {
+  it('sorts Bible books chronologically or alphabetically', () => {
+    const unorderedBooks = [
+      { name: 'Psalms', order: 19, chapters: [] },
+      { name: 'Genesis', order: 1, chapters: [] },
+      { name: 'Acts', order: 44, chapters: [] },
+      { name: 'Exodus', order: 2, chapters: [] },
+    ];
+
+    expect(sortBibleBooks(unorderedBooks, 'chronological').map((b) => b.name)).toEqual([
+      'Genesis',
+      'Exodus',
+      'Psalms',
+      'Acts',
+    ]);
+
+    expect(sortBibleBooks(unorderedBooks, 'alphabetical').map((b) => b.name)).toEqual([
+      'Acts',
+      'Exodus',
+      'Genesis',
+      'Psalms',
+    ]);
+  });
+
+  it('inserts a slide break at the exact cursor location and describes cursor position', () => {
+    const raw = 'Ive got Joy\nJoy of the Lord\nGiving me strength';
+    const firstNewlinePos = raw.indexOf('\n'); // Right at the end of "Ive got Joy"
+
+    const info = describeLyricCursorLocation(raw, firstNewlinePos);
+    expect(info.lineNumber).toBe(1);
+    expect(info.beforeOnLine).toBe('Ive got Joy');
+    expect(info.afterOnLine).toBe('');
+    expect(info.nextLine).toBe('Joy of the Lord');
+
+    const inserted = insertLyricBreakAtLocation(raw, firstNewlinePos);
+    expect(inserted.nextText).toBe('Ive got Joy\n\nJoy of the Lord\nGiving me strength');
+
+    // Calling again at the same break boundary avoids creating triple newlines
+    const idempotent = insertLyricBreakAtLocation(inserted.nextText, inserted.nextCursorPos);
+    expect(idempotent.nextText).toBe('Ive got Joy\n\nJoy of the Lord\nGiving me strength');
+
+    // Splitting inside the middle of a line inserts clean blank line separation
+    const midLine = 'Praise the Lord O my soul';
+    const midPos = midLine.indexOf('O my soul');
+    const midInserted = insertLyricBreakAtLocation(midLine, midPos);
+    expect(midInserted.nextText).toBe('Praise the Lord\n\nO my soul');
+  });
+
+  it('provides BILY defaults for Bible animation, Song Details overlay, and book sort order', () => {
+    expect(DEFAULT_DISPLAY_SETTINGS.bibleTransition).toBe('fade');
+    expect(DEFAULT_DISPLAY_SETTINGS.showSongDetails).toBe(false);
+    expect(DEFAULT_DISPLAY_SETTINGS.showSongArtist).toBe(true);
+    expect(DEFAULT_DISPLAY_SETTINGS.songDetailsPosition).toBe('bottom-left');
+    expect(DEFAULT_USER_PREFERENCES.bibleBookSortOrder).toBe('chronological');
+
+    const normalized = normalizeDisplaySettings({
+      transition: 'zoom',
+      bibleTransition: 'blur-fade',
+      showSongDetails: true,
+      showSongArtist: false,
+      songDetailsPosition: 'top-right',
+    });
+    expect(normalized.bibleTransition).toBe('blur-fade');
+    expect(normalized.showSongDetails).toBe(true);
+    expect(normalized.showSongArtist).toBe(false);
+    expect(normalized.songDetailsPosition).toBe('top-right');
+  });
+});
+
 

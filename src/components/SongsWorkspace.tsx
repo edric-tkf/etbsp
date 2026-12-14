@@ -1,18 +1,35 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Cloud,
+  CornerDownLeft,
   Edit3,
   GitMerge,
+  HelpCircle,
   Keyboard,
   Loader2,
   Music2,
   Plus,
   Save,
   ShieldCheck,
+  Tag,
   Trash2,
+  X,
 } from 'lucide-react';
-import type { EtOAuthUser, PresentationState, Song, SongCategory } from '../types/models';
-import { computeSongSlides, parseSongTXT, songToRawText } from '../utils/songEngine';
+import type {
+  DisplaySettings,
+  EtOAuthUser,
+  PresentationState,
+  Song,
+  SongCategory,
+  SongDetailsPosition,
+} from '../types/models';
+import {
+  computeSongSlides,
+  describeLyricCursorLocation,
+  insertLyricBreakAtLocation,
+  parseSongTXT,
+  songToRawText,
+} from '../utils/songEngine';
 import { OnScreenKeyboard, type OnScreenKeyAction } from './OnScreenKeyboard';
 
 interface SongsWorkspaceProps {
@@ -29,6 +46,8 @@ interface SongsWorkspaceProps {
   onCreateSong: (song: Song) => void;
   onDeleteSong: (songId: string) => void;
   presentation: PresentationState;
+  displaySettings: DisplaySettings;
+  onUpdateDisplaySettings: (patch: Partial<DisplaySettings>) => void;
   oauthUser: EtOAuthUser | null;
   isOAuthAuthorized: boolean;
   songbookAutoMerge: boolean;
@@ -60,6 +79,8 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
   onCreateSong,
   onDeleteSong,
   presentation,
+  displaySettings,
+  onUpdateDisplaySettings,
   oauthUser,
   isOAuthAuthorized,
   songbookAutoMerge,
@@ -74,6 +95,9 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
   const [draftError, setDraftError] = useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [activeField, setActiveField] = useState<'title' | 'artist' | 'lyrics'>('lyrics');
+  const [lyricsCursorPos, setLyricsCursorPos] = useState<number>(0);
+  const [breakTooltipOpen, setBreakTooltipOpen] = useState(false);
+  const [songDetailsMenuOpen, setSongDetailsMenuOpen] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const artistInputRef = useRef<HTMLInputElement | null>(null);
@@ -99,19 +123,51 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
     setDraftArtist('');
     setDraftLyricsText('');
     setDraftError(null);
+    setLyricsCursorPos(0);
+    setBreakTooltipOpen(false);
     setActiveField('title');
     setEditorMode('create');
   };
 
   const startEditing = () => {
     if (!activeSong) return;
+    const raw = songToRawText(activeSong);
     setDraftTitle(activeSong.title);
     setDraftArtist(activeSong.artist || '');
-    setDraftLyricsText(songToRawText(activeSong));
+    setDraftLyricsText(raw);
     setDraftError(null);
+    setLyricsCursorPos(raw.length);
+    setBreakTooltipOpen(false);
     setActiveField('lyrics');
     setEditorMode('edit');
   };
+
+  const syncLyricsCursorFromTextarea = () => {
+    const el = lyricsTextareaRef.current;
+    if (!el) return;
+    setLyricsCursorPos(el.selectionStart ?? draftLyricsText.length);
+  };
+
+  const handleInsertLineBreakAtCurrentLocation = () => {
+    const el = lyricsTextareaRef.current;
+    const rawPos = el ? (el.selectionStart ?? lyricsCursorPos) : lyricsCursorPos;
+    const { nextText, nextCursorPos } = insertLyricBreakAtLocation(draftLyricsText, rawPos);
+    setDraftLyricsText(nextText);
+    setDraftError(null);
+    setActiveField('lyrics');
+    setLyricsCursorPos(nextCursorPos);
+    window.requestAnimationFrame(() => {
+      const target = lyricsTextareaRef.current;
+      if (!target) return;
+      target.focus();
+      target.setSelectionRange(nextCursorPos, nextCursorPos);
+    });
+  };
+
+  const cursorInfo = useMemo(
+    () => describeLyricCursorLocation(draftLyricsText, lyricsCursorPos),
+    [draftLyricsText, lyricsCursorPos]
+  );
 
   const handleSave = () => {
     const trimmedTitle = draftTitle.trim();
@@ -260,6 +316,9 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
     const next = currentValue.slice(0, start) + inserted + currentValue.slice(end);
     const nextPos = start + inserted.length;
     setValue(next);
+    if (activeField === 'lyrics') {
+      setLyricsCursorPos(nextPos);
+    }
     setDraftError(null);
     setCaretLater(nextPos);
   };
@@ -354,27 +413,131 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col">
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-medium text-slate-300">
-                Lyrics (Use [Verse 1], [Chorus], [Bridge], etc. — blank line starts a new slide)
-              </label>
-              {draftPreview && (
-                <span className="text-xs font-mono-tabular text-slate-400">
-                  {draftPreview.song.sections.length} sections
-                </span>
-              )}
+          <div className="flex-1 min-h-0 flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-medium text-slate-300">
+                  Lyrics (Use [Verse 1], [Chorus], [Bridge] — blank line starts a new slide)
+                </label>
+                {draftPreview && (
+                  <span className="text-xs font-mono-tabular text-slate-400">
+                    · {draftPreview.song.sections.length} sections
+                  </span>
+                )}
+              </div>
+
+              <div className="relative flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleInsertLineBreakAtCurrentLocation}
+                  className="px-2.5 py-1 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/50 text-xs font-semibold text-blue-200 flex items-center gap-1.5 transition-colors"
+                >
+                  <CornerDownLeft className="w-3.5 h-3.5 text-blue-300" />
+                  <span>Add Line Break at Current Location</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBreakTooltipOpen((prev) => !prev)}
+                  aria-label="How Add Line Break at Current Location works"
+                  aria-expanded={breakTooltipOpen}
+                  className={`p-1.5 rounded border transition-colors ${
+                    breakTooltipOpen
+                      ? 'bg-blue-600 border-blue-500 text-white'
+                      : 'bg-[#20242c] hover:bg-[#252a33] border-[#2c323d] text-slate-300'
+                  }`}
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+
+                {breakTooltipOpen && (
+                  <div className="absolute right-0 top-full mt-2 z-40 w-[340px] sm:w-[400px] rounded-xl bg-[#141820] border border-[#323a48] shadow-2xl p-3.5 text-left space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">
+                        How Line Break Works
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setBreakTooltipOpen(false)}
+                        className="p-1 rounded hover:bg-[#20242c] text-slate-400 hover:text-white"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Inserts a blank line right at your flashing cursor marker (<span className="text-amber-300 font-bold">│</span>), forcing the next line onto a new slide.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="rounded-lg bg-[#0d1118] border border-[#252a33] p-2.5">
+                        <div className="text-[10px] font-semibold text-slate-400 mb-1">
+                          Before
+                        </div>
+                        <div className="font-mono-tabular text-slate-200 leading-relaxed">
+                          <div>
+                            Ive got Joy<span className="text-amber-300 font-bold">│</span>
+                          </div>
+                          <div>Joy of the Lord</div>
+                          <div>Giving me strength</div>
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#0d1118] border border-blue-500/40 p-2.5">
+                        <div className="text-[10px] font-semibold text-blue-300 mb-1">
+                          After Clicking
+                        </div>
+                        <div className="font-mono-tabular text-slate-200 leading-relaxed">
+                          <div>Ive got Joy</div>
+                          <div className="text-blue-400 italic text-[10px] py-0.5">
+                            — slide break —
+                          </div>
+                          <div>Joy of the Lord</div>
+                          <div>Giving me strength</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
+
+            {/* Obvious Current Cursor Location Strip */}
+            <div className="rounded bg-[#11141a] border border-[#252a33] px-2.5 py-1.5 flex items-center justify-between gap-3 text-[11px]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-amber-300 font-semibold shrink-0">
+                  Current Location (Line {cursorInfo.lineNumber}):
+                </span>
+                <span className="font-mono-tabular text-slate-200 truncate">
+                  {cursorInfo.beforeOnLine || (
+                    <span className="text-slate-500 italic">start of line</span>
+                  )}
+                  <span
+                    className="inline-block w-0.5 h-3.5 bg-amber-400 align-middle mx-0.5 animate-pulse"
+                    aria-hidden="true"
+                  />
+                  {cursorInfo.afterOnLine}
+                </span>
+              </div>
+              <span className="text-[10px] text-slate-400 shrink-0 hidden sm:inline">
+                Break inserts at the amber bar │
+              </span>
+            </div>
+
             <textarea
               ref={lyricsTextareaRef}
               value={draftLyricsText}
-              onFocus={() => setActiveField('lyrics')}
+              onFocus={() => {
+                setActiveField('lyrics');
+                syncLyricsCursorFromTextarea();
+              }}
+              onClick={syncLyricsCursorFromTextarea}
+              onKeyUp={syncLyricsCursorFromTextarea}
+              onSelect={syncLyricsCursorFromTextarea}
               onChange={(e) => {
                 setDraftLyricsText(e.target.value);
+                setLyricsCursorPos(e.target.selectionStart ?? e.target.value.length);
                 setDraftError(null);
               }}
               placeholder={LYRICS_PLACEHOLDER}
-              className="flex-1 min-h-[120px] w-full rounded bg-[#11141a] border border-[#2c323d] p-3 text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-blue-500 resize-none font-mono-tabular"
+              className="flex-1 min-h-[120px] w-full rounded bg-[#11141a] border border-[#2c323d] p-3 text-sm text-slate-100 leading-relaxed focus:outline-none focus:border-blue-500 resize-none font-mono-tabular caret-amber-400"
             />
           </div>
 
@@ -515,6 +678,97 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* Show Song Details Toggle & Corner Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setSongDetailsMenuOpen((prev) => !prev)}
+              aria-expanded={songDetailsMenuOpen}
+              className={`px-2.5 py-1.5 rounded border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                displaySettings.showSongDetails
+                  ? 'bg-blue-600/20 border-blue-500 text-blue-200'
+                  : 'bg-[#20242c] hover:bg-[#252a33] border-[#2c323d] text-slate-300'
+              }`}
+            >
+              <Tag className="w-3.5 h-3.5 text-blue-400" />
+              <span>Song Details</span>
+            </button>
+
+            {songDetailsMenuOpen && (
+              <div className="absolute right-0 top-full mt-2 z-40 w-64 rounded-xl bg-[#141820] border border-[#323a48] shadow-2xl p-3 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-white">Show Song Details</span>
+                  <button
+                    type="button"
+                    onClick={() => setSongDetailsMenuOpen(false)}
+                    className="p-1 rounded hover:bg-[#20242c] text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+                  <span>Show on Song Slides</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(displaySettings.showSongDetails)}
+                    onChange={(e) =>
+                      onUpdateDisplaySettings({ showSongDetails: e.target.checked })
+                    }
+                    className="accent-blue-500"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+                  <span>Show Artist Name</span>
+                  <input
+                    type="checkbox"
+                    checked={displaySettings.showSongArtist !== false}
+                    onChange={(e) =>
+                      onUpdateDisplaySettings({ showSongArtist: e.target.checked })
+                    }
+                    className="accent-blue-500"
+                  />
+                </label>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-slate-400">Corner Position</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'top-left', label: 'Top Left' },
+                        { id: 'top-right', label: 'Top Right' },
+                        { id: 'bottom-left', label: 'Bottom Left' },
+                        { id: 'bottom-right', label: 'Bottom Right' },
+                      ] as Array<{ id: SongDetailsPosition; label: string }>
+                    ).map((pos) => {
+                      const activePos = (displaySettings.songDetailsPosition || 'bottom-left') === pos.id;
+                      return (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateDisplaySettings({
+                              songDetailsPosition: pos.id,
+                              showSongDetails: true,
+                            })
+                          }
+                          className={`px-2 py-1.5 rounded text-[11px] font-medium border transition-colors ${
+                            activePos
+                              ? 'bg-blue-600 border-blue-500 text-white'
+                              : 'bg-[#1b2029] border-[#2c323d] text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {pos.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           {renderSongbookSyncButton()}
           <button
             type="button"

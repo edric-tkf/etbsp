@@ -1,4 +1,4 @@
-name: Build & Publish ET BSP Desktop (.exe)
+name: Build & Publish BILY Desktop (.exe)
 
 on:
   workflow_dispatch:
@@ -40,14 +40,23 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "v${VERSION}"
           git push -f origin "v${VERSION}"
-          gh release create "v${VERSION}" --draft --target "${GITHUB_SHA}" --title "ET BSP v${VERSION}" --notes "Automated Windows build for ET BSP v${VERSION}."
+          gh release create "v${VERSION}" --draft --target "${GITHUB_SHA}" --title "BILY v${VERSION}" --notes "Automated Windows build for BILY (Bible and Lyrics) v${VERSION}."
 
       - name: Build & Upload Windows Release (.exe + latest.yml)
         shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
+          if [ -z "${WIN_CSC_LINK}" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY="false"
+            echo "No WIN_CSC_LINK secret configured — building with embedded publisher metadata (Edric Teo) without Authenticode signature."
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY="true"
+            echo "WIN_CSC_LINK secret detected — signing Windows executables and installers as Edric Teo."
+          fi
+
           node -e '
             const fs = require("fs");
             const cfg = JSON.parse(fs.readFileSync("electron-builder.json", "utf8"));
@@ -73,7 +82,7 @@ jobs:
       - name: Upload Windows .exe artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ET-BSP-Windows
+          name: BILY-Windows
           if-no-files-found: error
           path: |
             release/*.exe

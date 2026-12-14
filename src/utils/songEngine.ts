@@ -354,3 +354,84 @@ export function formatTimestamp(seconds?: number): string {
   const secs = Math.floor(seconds % 60);
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+export interface LyricBreakResult {
+  nextText: string;
+  nextCursorPos: number;
+}
+
+/**
+ * Inserts a blank-line slide break (`\n\n`) at the user's exact cursor location
+ * without creating redundant triple newlines.
+ */
+export function insertLyricBreakAtLocation(text: string, rawCursorPos: number): LyricBreakResult {
+  const pos = Math.max(0, Math.min(text.length, rawCursorPos));
+  const before = text.slice(0, pos);
+  const after = text.slice(pos);
+
+  // If already at a blank line boundary, avoid adding extra redundant blank lines
+  if (before.endsWith('\n\n') || (before.endsWith('\n') && after.startsWith('\n'))) {
+    return { nextText: text, nextCursorPos: pos };
+  }
+
+  // Cursor at end of a line right before a single '\n' -> add one more '\n' to form blank line break
+  if (after.startsWith('\n') && before.length > 0 && !before.endsWith('\n')) {
+    const nextText = `${before}\n${after}`;
+    return { nextText, nextCursorPos: pos + 1 };
+  }
+
+  // Cursor at start of a line right after a single '\n' -> add one more '\n' to form blank line break
+  if (before.endsWith('\n') && after.length > 0 && !after.startsWith('\n')) {
+    const nextText = `${before}\n${after}`;
+    return { nextText, nextCursorPos: pos + 1 };
+  }
+
+  // Cursor at very start or very end of text
+  if (before.length === 0) {
+    const nextText = after.startsWith('\n') ? text : `\n${after}`;
+    return { nextText, nextCursorPos: 0 };
+  }
+  if (after.length === 0) {
+    const insertion = before.endsWith('\n') ? '\n' : '\n\n';
+    const nextText = `${before}${insertion}`;
+    return { nextText, nextCursorPos: nextText.length };
+  }
+
+  // Cursor inside the middle of a line -> split cleanly into two blocks separated by a blank line
+  const cleanBefore = before.replace(/[ \t]+$/, '');
+  const cleanAfter = after.replace(/^[ \t]+/, '');
+  const nextText = `${cleanBefore}\n\n${cleanAfter}`;
+  return { nextText, nextCursorPos: cleanBefore.length + 2 };
+}
+
+export interface LyricCursorLocationInfo {
+  lineNumber: number;
+  columnNumber: number;
+  beforeOnLine: string;
+  afterOnLine: string;
+  prevLine: string | null;
+  nextLine: string | null;
+}
+
+export function describeLyricCursorLocation(
+  text: string,
+  rawCursorPos: number
+): LyricCursorLocationInfo {
+  const pos = Math.max(0, Math.min(text.length, rawCursorPos));
+  const before = text.slice(0, pos);
+  const linesBefore = before.split('\n');
+  const lineIdx = linesBefore.length - 1;
+  const allLines = text.split('\n');
+  const currentLine = allLines[lineIdx] ?? '';
+  const col = linesBefore[lineIdx].length;
+
+  return {
+    lineNumber: lineIdx + 1,
+    columnNumber: col + 1,
+    beforeOnLine: currentLine.slice(0, col),
+    afterOnLine: currentLine.slice(col),
+    prevLine: lineIdx > 0 ? allLines[lineIdx - 1] : null,
+    nextLine: lineIdx < allLines.length - 1 ? allLines[lineIdx + 1] : null,
+  };
+}
+

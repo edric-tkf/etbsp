@@ -2,13 +2,17 @@ export type MainTab = 'bible' | 'songs';
 
 export type SongCategory = 'general' | 'demos';
 
+export type BibleBookSortOrder = 'chronological' | 'alphabetical';
+
 export type BibleDisplayMode = 'fullscreen' | 'lower-third';
 
 export type LowerThirdPosition = 'top' | 'bottom';
 
 export type BackgroundType = 'solid' | 'gradient' | 'image' | 'video' | 'transparent';
 
-export type TransitionType = 'fade' | 'zoom' | 'cut' | 'slide';
+export type TransitionType = 'fade' | 'zoom' | 'cut' | 'slide' | 'slide-left' | 'blur-fade';
+
+export type SongDetailsPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export type TextAlignMode = 'left' | 'center' | 'right';
 
@@ -162,6 +166,7 @@ export interface DisplaySettings {
   backgroundVideoUrl: string;
   backgroundOpacity: number; // 0 to 1
   transition: TransitionType;
+  bibleTransition?: TransitionType;
   transitionDurationMs: number;
   fontFamily: string;
   fullscreenFontSizePx: number; // Fixed px font size for Full-Screen (Bible & Song)
@@ -188,6 +193,9 @@ export interface DisplaySettings {
   lowerThirdBlur: boolean;
   defaultBibleBackgroundColor: string;
   defaultSongBackgroundColor: string;
+  showSongDetails?: boolean;
+  showSongArtist?: boolean;
+  songDetailsPosition?: SongDetailsPosition;
 }
 
 export interface ThemeSettings {
@@ -219,6 +227,7 @@ export interface UserPreferences {
   uiRowHeightPx: number;
   quickActionsOpen: boolean;
   defaultTranslationId: string;
+  bibleBookSortOrder: BibleBookSortOrder;
   updateRepoUrl: string;
   songbookAutoMerge: boolean;
   shortcuts: KeyboardShortcutMap;

@@ -1,6 +1,7 @@
 {
-  "appId": "org.etbsp.studio",
-  "productName": "ET BSP",
+  "appId": "com.edricteo.bily",
+  "productName": "BILY",
+  "copyright": "Copyright © 2026 Edric Teo",
   "publish": [
     {
       "provider": "github",
@@ -18,7 +19,9 @@
     "package.json"
   ],
   "win": {
-    "signAndEditExecutable": false,
+    "icon": "electron/icon.png",
+    "publisherName": ["Edric Teo"],
+    "legalTrademarks": "Edric Teo",
     "target": [
       {
         "target": "nsis",
@@ -32,6 +35,15 @@
   },
   "nsis": {
     "oneClick": false,
-    "allowToChangeInstallationDirectory": true
+    "allowToChangeInstallationDirectory": true,
+    "shortcutName": "BILY",
+    "uninstallDisplayName": "BILY — Bible and Lyrics",
+    "installerIcon": "electron/icon.png",
+    "uninstallerIcon": "electron/icon.png",
+    "installerHeaderIcon": "electron/icon.png",
+    "artifactName": "BILY-Setup-${version}.${ext}"
+  },
+  "portable": {
+    "artifactName": "BILY-Portable-${version}.${ext}"
   }
 }

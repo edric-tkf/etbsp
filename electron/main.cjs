@@ -87,7 +87,7 @@ function initAutoUpdater() {
     sendUpdateStatus({
       status: 'up-to-date',
       version: String(info?.version || app.getVersion()),
-      message: `Running ET BSP v${app.getVersion()}. You are up to date.`,
+      message: `Running BILY v${app.getVersion()}. You are up to date.`,
     });
   });
 
@@ -235,7 +235,7 @@ function startEmbeddedServer() {
       setNoCacheHeaders(res);
       res.json({
         ok: true,
-        service: 'ET BSP Desktop',
+        service: 'BILY Desktop',
         version: app.isPackaged ? app.getVersion() : pkg.version,
         bootId: SERVER_BOOT_ID,
         port: activePort,
@@ -245,7 +245,7 @@ function startEmbeddedServer() {
     serverApp.get('/api/version', (_req, res) => {
       setNoCacheHeaders(res);
       res.json({
-        app: 'ET BSP',
+        app: 'BILY',
         version: app.isPackaged ? app.getVersion() : pkg.version,
         bootId: SERVER_BOOT_ID,
         timestamp: Date.now(),
@@ -360,7 +360,8 @@ function createControlWindow() {
     height: 900,
     minWidth: 1120,
     minHeight: 700,
-    title: 'ET BSP',
+    title: 'BILY — Bible and Lyrics',
+    icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#11141a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -394,7 +395,8 @@ function openDisplayWindow(fullscreen = false) {
     height: 720,
     fullscreen,
     frame: !fullscreen,
-    title: 'ET BSP - Presentation Output',
+    title: 'BILY — Presentation Output',
+    icon: path.join(__dirname, 'icon.png'),
     backgroundColor: '#000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

@@ -188,7 +188,7 @@ async function startServer() {
     }
     res.json({
       ok: true,
-      service: 'ET BSP',
+      service: 'BILY',
       version: getAppVersion(),
       bootId: SERVER_BOOT_ID,
       connectedDisplays: displayCount,
@@ -198,7 +198,7 @@ async function startServer() {
   app.get('/api/version', (_req, res) => {
     setNoCacheHeaders(res);
     res.json({
-      app: 'ET BSP',
+      app: 'BILY',
       version: getAppVersion(),
       bootId: SERVER_BOOT_ID,
       timestamp: Date.now(),

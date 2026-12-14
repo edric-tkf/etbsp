@@ -79,6 +79,7 @@ export const EtOAuthModal: React.FC<EtOAuthModalProps> = ({
                       <img
                         src={user.photoURL}
                         alt={user.displayName}
+                        referrerPolicy="no-referrer"
                         className="w-10 h-10 rounded-full object-cover border border-[#2c323d]"
                       />
                     ) : (

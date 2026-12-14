@@ -13,7 +13,6 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Play,
-  Radio,
   Search,
   Settings as SettingsIcon,
   Square,
@@ -40,7 +39,9 @@ import type {
   UserPreferences,
 } from './types/models';
 import {
+  APP_ICON_URL,
   APP_NAME,
+  APP_SUBTITLE,
   DEFAULT_DISPLAY_SETTINGS,
   DEFAULT_THEME_SETTINGS,
   DEFAULT_USER_PREFERENCES,
@@ -50,6 +51,7 @@ import {
 } from './data/seedData';
 import {
   buildSingleVerseSlidePayload,
+  sortBibleBooks,
   sortTranslationsNltFirstNivSecond,
 } from './utils/bibleEngine';
 import {
@@ -101,6 +103,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { EtOAuthModal } from './components/EtOAuthModal';
 import { SongbookConflictModal, type ConflictChoice } from './components/SongbookConflictModal';
+import { IntroAuthGate } from './components/IntroAuthGate';
 
 function isDisplayRoute(): boolean {
   if (typeof window === 'undefined') return false;
@@ -146,6 +149,7 @@ function ControlPanel() {
   const [selectedSongSlideIdx, setSelectedSongSlideIdx] = useState<number>(0);
 
   // Modals & UI panels
+  const [introUnlocked, setIntroUnlocked] = useState(false);
   const [bibleImportOpen, setBibleImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [oauthModalOpen, setOauthModalOpen] = useState(false);
@@ -176,6 +180,12 @@ function ControlPanel() {
     signInWithEtOAuth,
     logoutEtOAuth,
   } = useEtOAuth();
+
+  useEffect(() => {
+    if (!isOAuthAuthorized) {
+      setIntroUnlocked(false);
+    }
+  }, [isOAuthAuthorized]);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [syncStatus, setSyncStatus] = useState<SyncConnectionState>({
@@ -387,6 +397,45 @@ function ControlPanel() {
   const activeSongSlides = useMemo(
     () => (activeSong ? computeSongSlides(activeSong) : []),
     [activeSong]
+  );
+  const activeSongSectionJumps = useMemo(() => {
+    if (!activeSong) return [];
+    const seenSectionIds = new Set<string>();
+    const jumps: Array<{
+      sectionId: string;
+      title: string;
+      firstSlideIndex: number;
+      lastSlideIndex: number;
+    }> = [];
+
+    for (const slide of activeSongSlides) {
+      if (!seenSectionIds.has(slide.sectionId)) {
+        seenSectionIds.add(slide.sectionId);
+        jumps.push({
+          sectionId: slide.sectionId,
+          title: slide.sectionTitle,
+          firstSlideIndex: slide.slideIndex,
+          lastSlideIndex: slide.slideIndex,
+        });
+      } else {
+        const last = jumps[jumps.length - 1];
+        if (last && last.sectionId === slide.sectionId) {
+          last.lastSlideIndex = slide.slideIndex;
+        }
+      }
+    }
+    return jumps;
+  }, [activeSong, activeSongSlides]);
+
+  const sortedActiveBibleBooks = useMemo(
+    () =>
+      activeTranslation
+        ? sortBibleBooks(
+            activeTranslation.books,
+            preferences.bibleBookSortOrder || 'chronological'
+          )
+        : [],
+    [activeTranslation, preferences.bibleBookSortOrder]
   );
 
   // Project a single Bible verse (strictly 1 verse per slide)
@@ -1423,14 +1472,23 @@ function ControlPanel() {
       {/* TOP TITLE BAR */}
       <header className="h-11 shrink-0 px-3.5 border-b border-[#252a33] bg-[#171b22] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded bg-blue-600 flex items-center justify-center shrink-0">
-            <Radio className="w-4 h-4 text-white" />
-          </div>
+          <img
+            src={APP_ICON_URL}
+            onError={(e) => {
+              const target = e.currentTarget;
+              if (!target.src.endsWith('/bily-icon.png')) {
+                target.src = '/bily-icon.png';
+              }
+            }}
+            alt={`${APP_NAME} icon`}
+            referrerPolicy="no-referrer"
+            className="w-7 h-7 rounded-md object-cover shrink-0 border border-[#2c323d] bg-[#11141a]"
+          />
           <h1 className="font-display text-sm font-bold tracking-tight text-white whitespace-nowrap shrink-0">
             {APP_NAME}
           </h1>
           <span className="hidden sm:inline text-xs text-slate-400 whitespace-nowrap">
-            · Broadcast Console
+            · {APP_SUBTITLE}
           </span>
         </div>
 
@@ -1536,8 +1594,38 @@ function ControlPanel() {
           <div className="flex-1 overflow-y-auto p-2 flex flex-col min-h-0">
             {activeTab === 'bible' && (
               <div className="flex-1 min-h-0 flex flex-col">
-                <div className="text-xs font-semibold text-slate-400 px-1.5 mb-1.5">
-                  {activeTranslation ? `Books in ${activeTranslation.abbreviation}` : 'Bible Books'}
+                <div className="flex items-center justify-between gap-1.5 px-1.5 mb-1.5">
+                  <div className="text-xs font-semibold text-slate-400 truncate">
+                    {activeTranslation ? `Books in ${activeTranslation.abbreviation}` : 'Bible Books'}
+                  </div>
+                  <div
+                    className="inline-flex rounded bg-[#11141a] border border-[#252a33] p-0.5 shrink-0"
+                    role="group"
+                    aria-label="Sort Bible books"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => updatePreferences({ bibleBookSortOrder: 'chronological' })}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                        (preferences.bibleBookSortOrder || 'chronological') === 'chronological'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Chrono
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updatePreferences({ bibleBookSortOrder: 'alphabetical' })}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors whitespace-nowrap ${
+                        preferences.bibleBookSortOrder === 'alphabetical'
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      A–Z
+                    </button>
+                  </div>
                 </div>
                 {!activeTranslation ? (
                   <div className="text-xs text-slate-500 px-1.5">
@@ -1545,7 +1633,7 @@ function ControlPanel() {
                   </div>
                 ) : (
                   <div className="flex-1 overflow-y-auto divide-y divide-[#252a33] rounded bg-[#11141a] border border-[#252a33]">
-                    {activeTranslation.books.map((b) => {
+                    {sortedActiveBibleBooks.map((b) => {
                       const active = b.name.toLowerCase() === selectedBook.toLowerCase();
                       return (
                         <button
@@ -1714,6 +1802,11 @@ function ControlPanel() {
                   onChangeBibleDisplayMode={(mode) => toggleBibleDisplayMode(mode)}
                   lowerThirdPosition={displaySettings.lowerThirdPosition}
                   onChangeLowerThirdPosition={handleChangeLowerThirdPosition}
+                  bibleTransition={displaySettings.bibleTransition || displaySettings.transition}
+                  onChangeBibleTransition={(nextTransition) =>
+                    updateDisplaySettings({ bibleTransition: nextTransition })
+                  }
+                  bibleBookSortOrder={preferences.bibleBookSortOrder || 'chronological'}
                   presentation={presentation}
                   onOpenImportBible={() => setBibleImportOpen(true)}
                   searchInputRef={bibleSearchRef}
@@ -1738,6 +1831,8 @@ function ControlPanel() {
                   onCreateSong={handleCreateSong}
                   onDeleteSong={handleDeleteSong}
                   presentation={presentation}
+                  displaySettings={displaySettings}
+                  onUpdateDisplaySettings={updateDisplaySettings}
                   oauthUser={oauthUser}
                   isOAuthAuthorized={isOAuthAuthorized}
                   songbookAutoMerge={preferences.songbookAutoMerge}
@@ -1894,24 +1989,33 @@ function ControlPanel() {
               </select>
 
               <select
-                aria-label="Quick transition type"
-                value={displaySettings.transition}
-                onChange={(e) =>
-                  updateDisplaySettings({
-                    transition: e.target.value as DisplaySettings['transition'],
-                  })
+                aria-label={activeTab === 'bible' ? 'Quick Bible animation' : 'Quick song transition'}
+                value={
+                  activeTab === 'bible'
+                    ? displaySettings.bibleTransition || displaySettings.transition
+                    : displaySettings.transition
                 }
+                onChange={(e) => {
+                  const val = e.target.value as DisplaySettings['transition'];
+                  if (activeTab === 'bible') {
+                    updateDisplaySettings({ bibleTransition: val });
+                  } else {
+                    updateDisplaySettings({ transition: val });
+                  }
+                }}
                 className="rounded bg-[#11141a] border border-[#2c323d] px-2 py-1 text-[11px] text-slate-200"
               >
                 <option value="fade">Fade</option>
+                <option value="slide">Slide Up</option>
+                <option value="slide-left">Slide Left</option>
                 <option value="zoom">Zoom</option>
+                <option value="blur-fade">Soft Blur</option>
                 <option value="cut">Cut</option>
-                <option value="slide">Slide</option>
               </select>
             </div>
           </div>
 
-          {/* Collapsible Quick-Actions Panel */}
+          {/* Collapsible Quick-Actions / Shortcuts Panel */}
           <div className="rounded-lg bg-[#20242c] border border-[#2c323d] overflow-hidden">
             <button
               type="button"
@@ -1920,7 +2024,7 @@ function ControlPanel() {
               }
               className="w-full px-2.5 py-2 flex items-center justify-between text-[11px] font-semibold text-white hover:bg-[#252a33]"
             >
-              <span>Quick Actions</span>
+              <span>Quick Actions & Shortcuts</span>
               {preferences.quickActionsOpen ? (
                 <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
               ) : (
@@ -1934,14 +2038,14 @@ function ControlPanel() {
                   <button
                     type="button"
                     onClick={clearOutput}
-                    className="py-1.5 px-2 rounded bg-[#171b22] hover:bg-[#252a33] border border-[#2c323d] text-[11px] font-medium text-slate-200"
+                    className="py-1.5 px-2 rounded bg-[#171b22] hover:bg-[#252a33] border border-[#2c323d] text-[11px] font-medium text-slate-200 whitespace-nowrap"
                   >
                     Black / Clear
                   </button>
                   <button
                     type="button"
                     onClick={openStandaloneDisplay}
-                    className="py-1.5 px-2 rounded bg-[#171b22] hover:bg-[#252a33] border border-[#2c323d] text-[11px] font-medium text-slate-200"
+                    className="py-1.5 px-2 rounded bg-[#171b22] hover:bg-[#252a33] border border-[#2c323d] text-[11px] font-medium text-slate-200 whitespace-nowrap"
                   >
                     Popout Display
                   </button>
@@ -1949,6 +2053,70 @@ function ControlPanel() {
               </div>
             )}
           </div>
+
+          {/* Slide Navigation Row (1 tall row: Prev / Next) */}
+          <div className="grid grid-cols-2 gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => stepSlide(-1)}
+              className="h-12 px-3 rounded-lg bg-[#20242c] hover:bg-[#282e38] active:bg-[#303744] border border-[#2c323d] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <ChevronLeft className="w-4 h-4 shrink-0" />
+              <span>Prev</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => stepSlide(1)}
+              className="h-12 px-3 rounded-lg bg-[#20242c] hover:bg-[#282e38] active:bg-[#303744] border border-[#2c323d] text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          {/* Quick Jump to Song Parts (4 columns, thin row height) */}
+          {activeSong && activeSongSectionJumps.length > 0 && (
+            <div className="rounded-lg bg-[#20242c] border border-[#2c323d] p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="text-[11px] font-semibold text-slate-300 truncate">
+                  Jump to Part
+                </span>
+                <span className="text-[10px] text-slate-500 truncate max-w-[170px]">
+                  {activeSong.title}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {activeSongSectionJumps.map((jump) => {
+                  const isLiveSection =
+                    presentation.isLive &&
+                    presentation.activeType === 'song' &&
+                    presentation.song?.songId === activeSong.id &&
+                    presentation.song?.sectionId === jump.sectionId;
+                  const isSelectedSection =
+                    selectedSongSlideIdx >= jump.firstSlideIndex &&
+                    selectedSongSlideIdx <= jump.lastSlideIndex;
+
+                  return (
+                    <button
+                      key={jump.sectionId}
+                      type="button"
+                      title={jump.title}
+                      onClick={() => projectSongSlide(activeSong, jump.firstSlideIndex)}
+                      className={`h-7 px-1.5 rounded text-[11px] font-medium truncate border transition-colors ${
+                        isLiveSection
+                          ? 'bg-red-600 border-red-500 text-white font-semibold'
+                          : isSelectedSection
+                          ? 'bg-blue-600/25 border-blue-500/70 text-blue-200'
+                          : 'bg-[#171b22] hover:bg-[#252a33] border-[#2c323d] text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {jump.title}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </aside>
       </div>
 
@@ -2096,6 +2264,17 @@ function ControlPanel() {
         onConfirm={() => confirmState?.onConfirm()}
         onCancel={() => setConfirmState(null)}
       />
+
+      {(!isOAuthAuthorized || !introUnlocked) && (
+        <IntroAuthGate
+          user={oauthUser}
+          isAuthorized={isOAuthAuthorized}
+          isAuthenticating={isOAuthAuthenticating}
+          authError={oauthAuthError}
+          onSignIn={signInWithEtOAuth}
+          onUnlockComplete={() => setIntroUnlocked(true)}
+        />
+      )}
 
       {/* TOAST NOTIFICATIONS */}
       <div className="fixed bottom-14 right-3.5 z-[70] space-y-1.5 pointer-events-none">

@@ -101,18 +101,33 @@ export const PresentationCanvas: React.FC<PresentationCanvasProps> = ({
       ? `${presentation.activeType}-${presentation.bibleDisplayMode}-${presentation.revision}`
       : 'standby';
 
+  const activeTransition =
+    presentation.activeType === 'bible'
+      ? settings.bibleTransition || settings.transition
+      : settings.transition;
+
   const animationStyle = useMemo<React.CSSProperties>(() => {
     const duration = Math.max(60, settings.transitionDurationMs || 320);
-    if (settings.transition === 'cut') {
+    if (activeTransition === 'cut') {
       return { animation: 'none' };
     }
-    if (settings.transition === 'slide') {
+    if (activeTransition === 'slide') {
       const animName = isLowerThird && lowerThirdAtTop ? 'etbsp-slide-in-top' : 'etbsp-slide-in';
       return {
         animation: `${animName} ${duration}ms cubic-bezier(0.16, 1, 0.3, 1) both`,
       };
     }
-    if (settings.transition === 'zoom') {
+    if (activeTransition === 'slide-left') {
+      return {
+        animation: `etbsp-slide-left-in ${duration}ms cubic-bezier(0.16, 1, 0.3, 1) both`,
+      };
+    }
+    if (activeTransition === 'blur-fade') {
+      return {
+        animation: `etbsp-blur-fade-in ${duration}ms cubic-bezier(0.16, 1, 0.3, 1) both`,
+      };
+    }
+    if (activeTransition === 'zoom') {
       return {
         animation: `etbsp-zoom-in ${duration}ms cubic-bezier(0.16, 1, 0.3, 1) both`,
       };
@@ -120,7 +135,7 @@ export const PresentationCanvas: React.FC<PresentationCanvasProps> = ({
     return {
       animation: `etbsp-fade-in ${duration}ms cubic-bezier(0.16, 1, 0.3, 1) both`,
     };
-  }, [settings.transition, settings.transitionDurationMs, isLowerThird, lowerThirdAtTop]);
+  }, [activeTransition, settings.transitionDurationMs, isLowerThird, lowerThirdAtTop]);
 
   const alignClass =
     settings.textAlign === 'left'
@@ -175,6 +190,22 @@ export const PresentationCanvas: React.FC<PresentationCanvasProps> = ({
     ? Math.min(28, Math.max(2, Math.round(lowerThirdHeightPx * 0.1)))
     : Math.min(16, Math.max(0, Math.round(lowerThirdHeightPx * 0.06)));
   const lowerThirdPadX = showLowerThirdBox ? 40 : 16;
+
+  const showSongDetailsOverlay =
+    presentation.isLive &&
+    presentation.activeType === 'song' &&
+    Boolean(songSlide) &&
+    Boolean(settings.showSongDetails);
+  const songDetailsPos = settings.songDetailsPosition || 'bottom-left';
+  const songDetailsShowArtist = settings.showSongArtist !== false && Boolean(songSlide?.songArtist?.trim());
+  const cornerMarginPx = Math.max(36, Math.round((safeMarginPct / 100) * 1080));
+  const cornerSidePx = Math.max(48, Math.round((safeMarginPct / 100) * 1920));
+  const songDetailsOffsetY =
+    isLowerThird &&
+    ((lowerThirdAtTop && songDetailsPos.startsWith('top')) ||
+      (!lowerThirdAtTop && songDetailsPos.startsWith('bottom')))
+      ? lowerThirdHeightPx + cornerMarginPx + 18
+      : cornerMarginPx;
 
   return (
     <div
@@ -431,6 +462,34 @@ export const PresentationCanvas: React.FC<PresentationCanvasProps> = ({
               </div>
             </div>
           )}
+
+        {/* SONG DETAILS CORNER OVERLAY (Song Title & Optional Artist) */}
+        {showSongDetailsOverlay && songSlide && (
+          <div
+            className={`absolute pointer-events-none max-w-[44%] ${
+              songDetailsPos.endsWith('right') ? 'text-right items-end' : 'text-left items-start'
+            } flex flex-col`}
+            style={{
+              top: songDetailsPos.startsWith('top') ? `${songDetailsOffsetY}px` : undefined,
+              bottom: songDetailsPos.startsWith('bottom') ? `${songDetailsOffsetY}px` : undefined,
+              left: songDetailsPos.endsWith('left') ? `${cornerSidePx}px` : undefined,
+              right: songDetailsPos.endsWith('right') ? `${cornerSidePx}px` : undefined,
+              color: settings.textColor,
+              textShadow: settings.textShadow
+                ? '0 3px 16px rgba(0, 0, 0, 0.88), 0 1px 4px rgba(0, 0, 0, 0.96)'
+                : '0 2px 10px rgba(0, 0, 0, 0.65)',
+            }}
+          >
+            <div className="text-[28px] font-bold tracking-wide leading-tight uppercase">
+              {songSlide.songTitle}
+            </div>
+            {songDetailsShowArtist && (
+              <div className="text-[21px] font-medium opacity-85 leading-snug mt-0.5">
+                {songSlide.songArtist}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

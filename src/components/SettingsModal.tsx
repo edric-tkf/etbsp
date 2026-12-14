@@ -155,7 +155,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       preferences,
     });
     downloadJsonFile(
-      `et-bsp-backup-${new Date().toISOString().slice(0, 10)}.json`,
+      `bily-backup-${new Date().toISOString().slice(0, 10)}.json`,
       backup
     );
   };
@@ -703,24 +703,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Bible slides render strictly one verse per slide in uppercase for maximum broadcast legibility.
                 </p>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                    Default Translation
-                  </label>
-                  <select
-                    value={preferences.defaultTranslationId}
-                    onChange={(e) =>
-                      onUpdatePreferences({ defaultTranslationId: e.target.value })
-                    }
-                    className="w-full max-w-sm rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-[11px] text-white"
-                  >
-                    <option value="">First imported translation</option>
-                    {translations.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.abbreviation} — {t.name}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Default Translation
+                    </label>
+                    <select
+                      value={preferences.defaultTranslationId}
+                      onChange={(e) =>
+                        onUpdatePreferences({ defaultTranslationId: e.target.value })
+                      }
+                      className="w-full rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-[11px] text-white"
+                    >
+                      <option value="">First imported translation</option>
+                      {translations.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.abbreviation} — {t.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Book List Sorting
+                    </label>
+                    <select
+                      value={preferences.bibleBookSortOrder || 'chronological'}
+                      onChange={(e) =>
+                        onUpdatePreferences({
+                          bibleBookSortOrder: e.target.value as UserPreferences['bibleBookSortOrder'],
+                        })
+                      }
+                      className="w-full rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-[11px] text-white"
+                    >
+                      <option value="chronological">Chronological (Genesis – Revelation)</option>
+                      <option value="alphabetical">Alphabetical (A – Z)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                      Bible Slide Animation
+                    </label>
+                    <select
+                      value={displaySettings.bibleTransition || displaySettings.transition}
+                      onChange={(e) =>
+                        onUpdateDisplaySettings({
+                          bibleTransition: e.target.value as DisplaySettings['transition'],
+                        })
+                      }
+                      className="w-full rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-[11px] text-white"
+                    >
+                      <option value="fade">Fade</option>
+                      <option value="slide">Slide Up</option>
+                      <option value="slide-left">Slide Left</option>
+                      <option value="zoom">Zoom</option>
+                      <option value="blur-fade">Soft Blur Fade</option>
+                      <option value="cut">Cut (Instant)</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
@@ -798,7 +840,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                      Slide Transition
+                      Song Slide Transition
                     </label>
                     <select
                       value={displaySettings.transition}
@@ -810,9 +852,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="w-full rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-[11px] text-white"
                     >
                       <option value="fade">Fade</option>
+                      <option value="slide">Slide Up</option>
+                      <option value="slide-left">Slide Left</option>
                       <option value="zoom">Zoom</option>
+                      <option value="blur-fade">Soft Blur Fade</option>
                       <option value="cut">Cut (Instant)</option>
-                      <option value="slide">Slide</option>
                     </select>
                   </div>
                 </div>
@@ -1364,6 +1408,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                     Enable Backdrop Blur in Lower-Third Mode
                   </label>
+
+                  <div className="rounded-lg bg-[#20242c] border border-[#2c323d] p-3 space-y-2.5 mt-2">
+                    <div className="text-[11px] font-semibold text-white">
+                      Song Details Overlay (Title & Artist)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="flex items-center gap-2 text-[11px] text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(displaySettings.showSongDetails)}
+                          onChange={(e) =>
+                            onUpdateDisplaySettings({ showSongDetails: e.target.checked })
+                          }
+                          className="accent-blue-500"
+                        />
+                        Show Song Details on Song Slides
+                      </label>
+
+                      <label className="flex items-center gap-2 text-[11px] text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={displaySettings.showSongArtist !== false}
+                          onChange={(e) =>
+                            onUpdateDisplaySettings({ showSongArtist: e.target.checked })
+                          }
+                          className="accent-blue-500"
+                        />
+                        Show Artist Name
+                      </label>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">
+                        Corner Position
+                      </label>
+                      <select
+                        value={displaySettings.songDetailsPosition || 'bottom-left'}
+                        onChange={(e) =>
+                          onUpdateDisplaySettings({
+                            songDetailsPosition: e.target.value as DisplaySettings['songDetailsPosition'],
+                          })
+                        }
+                        className="w-full max-w-xs rounded bg-[#11141a] border border-[#2c323d] px-2.5 py-1.5 text-[11px] text-white"
+                      >
+                        <option value="top-left">Top Left</option>
+                        <option value="top-right">Top Right</option>
+                        <option value="bottom-left">Bottom Left</option>
+                        <option value="bottom-right">Bottom Right</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

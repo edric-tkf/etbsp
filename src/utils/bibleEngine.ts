@@ -1,5 +1,6 @@
 import type {
   BibleBook,
+  BibleBookSortOrder,
   BibleChapter,
   BibleSlidePayload,
   BibleTranslation,
@@ -232,6 +233,31 @@ export function sortTranslationsNltFirstNivSecond(translations: BibleTranslation
     const pb = priority(b.abbreviation);
     if (pa !== pb) return pa - pb;
     return a.name.localeCompare(b.name);
+  });
+}
+
+const CANON_ORDER_MAP = new Map(BIBLE_CANON.map((b) => [b.name.toLowerCase(), b.order]));
+
+export function sortBibleBooks(
+  books: BibleBook[],
+  sortOrder: BibleBookSortOrder = 'chronological'
+): BibleBook[] {
+  if (sortOrder === 'alphabetical') {
+    return [...books].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
+    );
+  }
+  return [...books].sort((a, b) => {
+    const oa =
+      typeof a.order === 'number'
+        ? a.order
+        : CANON_ORDER_MAP.get((resolveCanonicalBookName(a.name) || a.name).toLowerCase()) ?? 999;
+    const ob =
+      typeof b.order === 'number'
+        ? b.order
+        : CANON_ORDER_MAP.get((resolveCanonicalBookName(b.name) || b.name).toLowerCase()) ?? 999;
+    if (oa !== ob) return oa - ob;
+    return 0;
   });
 }
 

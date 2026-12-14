@@ -175,7 +175,7 @@ export function useEtOAuth(): UseEtOAuthResult {
 
     const redirectUrl = new URL(ET_OAUTH_CENTRAL_URL);
     redirectUrl.searchParams.set('redirect_uri', `${window.location.origin}${window.location.pathname}`);
-    redirectUrl.searchParams.set('client_name', 'ET BSP');
+    redirectUrl.searchParams.set('client_name', 'BILY');
 
     window.location.href = redirectUrl.toString();
   }, []);
