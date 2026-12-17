@@ -16,9 +16,9 @@ const isProduction = process.env.NODE_ENV === 'production';
 function getAppVersion(): string {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
-    return String(pkg.version || '1.1.0');
+    return String(pkg.version || '2.0.0');
   } catch {
-    return '1.1.0';
+    return '2.0.0';
   }
 }
 

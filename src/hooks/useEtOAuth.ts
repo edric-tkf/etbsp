@@ -1,52 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import type { EtOAuthUser } from '../types/models';
 import {
-  ALLOWED_SONGBOOK_EMAILS,
-  ET_OAUTH_CENTRAL_URL,
   ET_OAUTH_REDIRECT_STORAGE_KEY,
-  ET_OAUTH_USER_STORAGE_KEY,
   getOAuthDb,
   isAllowedSongbookEmail,
 } from '../firebase/firebaseClients';
-
-function sanitizeAvatarUrl(rawUrl?: unknown): string {
-  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return '';
-  try {
-    const parsed = new URL(rawUrl.trim());
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return parsed.toString();
-    }
-  } catch {
-    // Ignore invalid URLs
-  }
-  return '';
-}
-
-function readStoredEtOAuthUser(): EtOAuthUser | null {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(ET_OAUTH_USER_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<EtOAuthUser> | null;
-    if (!parsed || typeof parsed.email !== 'string' || !parsed.email.trim()) {
-      return null;
-    }
-    if (!isAllowedSongbookEmail(parsed.email)) {
-      localStorage.removeItem(ET_OAUTH_USER_STORAGE_KEY);
-      return null;
-    }
-    return {
-      ...parsed,
-      uid: String(parsed.uid || parsed.email),
-      email: parsed.email.trim().toLowerCase(),
-      displayName: String(parsed.displayName || parsed.email),
-      photoURL: sanitizeAvatarUrl(parsed.photoURL),
-    };
-  } catch {
-    return null;
-  }
-}
+import {
+  buildEtOAuthAuthorizeUrl,
+  clearStoredEtOAuthSession,
+  ET_OAUTH_DEFAULT_ERROR,
+  ET_OAUTH_EXPIRED_ERROR,
+  exchangeEtOAuthCode,
+  isValidOpaqueOAuthCode,
+  readStoredEtOAuthUser,
+  saveStoredEtOAuthUser,
+} from '../utils/etOAuth';
 
 export interface UseEtOAuthResult {
   user: EtOAuthUser | null;
@@ -56,6 +24,27 @@ export interface UseEtOAuthResult {
   clearAuthError: () => void;
   signInWithEtOAuth: () => void;
   logoutEtOAuth: () => void;
+}
+
+function restoreSavedRouteSafely(): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    const savedHref = localStorage.getItem(ET_OAUTH_REDIRECT_STORAGE_KEY);
+    localStorage.removeItem(ET_OAUTH_REDIRECT_STORAGE_KEY);
+    if (!savedHref) return;
+
+    const parsed = new URL(savedHref);
+    if (parsed.origin !== window.location.origin) return;
+
+    // Strip any legacy auth parameters if present before restoring hash/path
+    const targetPath = `${parsed.pathname}${parsed.hash || ''}`;
+    const currentPath = `${window.location.pathname}${window.location.hash || ''}`;
+    if (targetPath && targetPath !== currentPath) {
+      window.history.replaceState({}, '', targetPath);
+    }
+  } catch {
+    // Ignore malformed saved redirect URLs
+  }
 }
 
 export function useEtOAuth(): UseEtOAuthResult {
@@ -68,99 +57,60 @@ export function useEtOAuth(): UseEtOAuthResult {
     [user]
   );
 
-  // Process ET OAuth redirect callback parameters on mount
+  // Process ET OAuth single-use authorization code callback on mount
   useEffect(() => {
     if (typeof window === 'undefined') return;
+
     const params = new URLSearchParams(window.location.search);
-    const status = params.get('status');
-    if (!status) return;
+    // Security rule: read ONLY the opaque `code` (or explicit `error`) param,
+    // never reading/trusting status, token, email, name, or picture from URL params.
+    const rawCode = params.get('code');
+    const oauthErrorParam = params.get('error');
 
-    const cleanUrlBar = () => {
-      window.history.replaceState({}, '', window.location.pathname);
-    };
-
-    if (status === 'error') {
-      cleanUrlBar();
-      setAuthError('Authentication failed. Please try again.');
+    if (rawCode === null && oauthErrorParam === null) {
       return;
     }
 
-    const token = params.get('token') || '';
-    const email = params.get('email') || '';
-    const name = params.get('name') || '';
-    const picture = params.get('picture') || '';
+    // Immediately strip all query parameters from address bar before async work
+    window.history.replaceState({}, '', window.location.pathname);
 
-    if (status === 'success' && token && email) {
-      cleanUrlBar();
-      const normalizedEmail = email.trim().toLowerCase();
+    if (oauthErrorParam !== null && rawCode === null) {
+      setAuthError(ET_OAUTH_DEFAULT_ERROR);
+      return;
+    }
 
-      if (!isAllowedSongbookEmail(normalizedEmail)) {
-        try {
-          localStorage.removeItem(ET_OAUTH_USER_STORAGE_KEY);
-          localStorage.removeItem(ET_OAUTH_REDIRECT_STORAGE_KEY);
-        } catch {
-          // Ignore storage errors
-        }
+    if (!isValidOpaqueOAuthCode(rawCode)) {
+      setAuthError(ET_OAUTH_EXPIRED_ERROR);
+      return;
+    }
+
+    let cancelled = false;
+    setIsAuthenticating(true);
+    setAuthError(null);
+
+    const oauthDb = getOAuthDb();
+    const currentOrigin = window.location.origin;
+
+    exchangeEtOAuthCode(oauthDb, rawCode!, currentOrigin).then((result) => {
+      if (cancelled) return;
+
+      if (!result.ok) {
         setUser(null);
-        setAuthError(
-          `Access denied for ${normalizedEmail}. Only ${ALLOWED_SONGBOOK_EMAILS.join(' or ')} may sync with Songbook.`
-        );
+        setAuthError(result.error);
+        setIsAuthenticating(false);
         return;
       }
 
-      let cancelled = false;
-      setIsAuthenticating(true);
+      saveStoredEtOAuthUser(result.user);
+      restoreSavedRouteSafely();
+      setUser(result.user);
       setAuthError(null);
+      setIsAuthenticating(false);
+    });
 
-      (async () => {
-        let userData: EtOAuthUser = {
-          uid: normalizedEmail,
-          email: normalizedEmail,
-          displayName: name.trim() || normalizedEmail,
-          photoURL: sanitizeAvatarUrl(picture),
-          token,
-        };
-
-        try {
-          const oauthDb = getOAuthDb();
-          const usersRef = collection(oauthDb, 'users');
-          const snap = await getDocs(query(usersRef, where('email', '==', normalizedEmail), limit(1)));
-
-          if (!snap.empty) {
-            const docSnap = snap.docs[0];
-            const profileData = docSnap.data() as Record<string, unknown>;
-            userData = {
-              ...profileData,
-              uid: docSnap.id,
-              email: normalizedEmail,
-              displayName: String(
-                profileData.displayName || profileData.name || name.trim() || normalizedEmail
-              ),
-              photoURL: sanitizeAvatarUrl(profileData.photoURL || profileData.picture || picture),
-              token,
-            };
-          }
-        } catch (err) {
-          console.warn('ET OAuth profile lookup fell back to callback profile:', err);
-        }
-
-        if (cancelled) return;
-
-        try {
-          localStorage.setItem(ET_OAUTH_USER_STORAGE_KEY, JSON.stringify(userData));
-          localStorage.removeItem(ET_OAUTH_REDIRECT_STORAGE_KEY);
-        } catch {
-          // Ignore storage quota issues
-        }
-
-        setUser(userData);
-        setIsAuthenticating(false);
-      })();
-
-      return () => {
-        cancelled = true;
-      };
-    }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const signInWithEtOAuth = useCallback(() => {
@@ -173,20 +123,15 @@ export function useEtOAuth(): UseEtOAuthResult {
       // Ignore storage errors
     }
 
-    const redirectUrl = new URL(ET_OAUTH_CENTRAL_URL);
-    redirectUrl.searchParams.set('redirect_uri', `${window.location.origin}${window.location.pathname}`);
-    redirectUrl.searchParams.set('client_name', 'BILY');
-
-    window.location.href = redirectUrl.toString();
+    window.location.href = buildEtOAuthAuthorizeUrl(
+      window.location.origin,
+      window.location.pathname,
+      'BILY'
+    );
   }, []);
 
   const logoutEtOAuth = useCallback(() => {
-    try {
-      localStorage.removeItem(ET_OAUTH_USER_STORAGE_KEY);
-      localStorage.removeItem(ET_OAUTH_REDIRECT_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    clearStoredEtOAuthSession();
     setUser(null);
     setAuthError(null);
   }, []);

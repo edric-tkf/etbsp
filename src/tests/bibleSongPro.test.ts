@@ -904,4 +904,109 @@ describe('BILY Features: Book Sorting, Lyric Break Helper & Display Defaults', (
   });
 });
 
+import {
+  buildEtOAuthAuthorizeUrl,
+  isValidOpaqueOAuthCode,
+  reconcileEtOAuthProfile,
+  validateOAuthCodeRecord,
+} from '../utils/etOAuth';
+
+describe('ET OAuth Single-Use Code Exchange & Profile Reconciliation', () => {
+  it('builds redirect URL with canonical redirect_uri and client_name', () => {
+    const url = buildEtOAuthAuthorizeUrl('https://bily.app', '/control', 'BILY');
+    const parsed = new URL(url);
+    expect(parsed.origin).toBe('https://et-central.softr.app');
+    expect(parsed.searchParams.get('redirect_uri')).toBe('https://bily.app/control');
+    expect(parsed.searchParams.get('client_name')).toBe('BILY');
+  });
+
+  it('accepts only safe opaque authorization codes', () => {
+    expect(isValidOpaqueOAuthCode('9f8e7d6c5b4a3210')).toBe(true);
+    expect(isValidOpaqueOAuthCode('code_ABC-123456')).toBe(true);
+    expect(isValidOpaqueOAuthCode('')).toBe(false);
+    expect(isValidOpaqueOAuthCode('   ')).toBe(false);
+    expect(isValidOpaqueOAuthCode('../admin')).toBe(false);
+    expect(isValidOpaqueOAuthCode('foo/bar')).toBe(false);
+  });
+
+  it('validates used === false, expiry timestamp, and redirectOrigin', () => {
+    const now = 1_700_000_000_000;
+    const baseRecord = {
+      used: false,
+      expiresAtMs: now + 60_000,
+      redirectOrigin: 'https://bily.app',
+      email: '  Edric.Tkf@gmail.com ',
+      uid: 'uid-123',
+      displayName: 'Edric Teo',
+      photoURL: 'https://example.com/avatar.png',
+    };
+
+    const valid = validateOAuthCodeRecord(baseRecord, 'https://bily.app', now);
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.email).toBe('edric.tkf@gmail.com');
+      expect(valid.uid).toBe('uid-123');
+    }
+
+    expect(validateOAuthCodeRecord({ ...baseRecord, used: true }, 'https://bily.app', now).ok).toBe(false);
+    expect(validateOAuthCodeRecord({ ...baseRecord, expiresAtMs: now - 1 }, 'https://bily.app', now).ok).toBe(false);
+    expect(validateOAuthCodeRecord(baseRecord, 'https://evil.example', now).ok).toBe(false);
+    expect(validateOAuthCodeRecord(undefined, 'https://bily.app', now).ok).toBe(false);
+  });
+
+  it('strips sensitive fields from matched user profile and blocks disabled accounts', () => {
+    const active = reconcileEtOAuthProfile({
+      docId: 'firestore-uid-99',
+      profileData: {
+        displayName: 'Edric Teo',
+        role: 'owner',
+        status: 'active',
+        pin: '1234',
+        pinLoginCode: '999999',
+        adminSecret2FA: 'TOPSECRET',
+        photoURL: 'javascript:alert(1)',
+      },
+      verifiedEmail: 'edric.tkf@gmail.com',
+      fallbackUid: 'code-uid',
+      fallbackPhotoUrl: 'https://cdn.example.com/photo.jpg',
+    });
+
+    expect(active.ok).toBe(true);
+    if (active.ok) {
+      expect(active.user.uid).toBe('firestore-uid-99');
+      expect(active.user.email).toBe('edric.tkf@gmail.com');
+      expect(active.user.displayName).toBe('Edric Teo');
+      expect(active.user.photoURL).toBe('');
+      expect((active.user as any).pin).toBeUndefined();
+      expect((active.user as any).pinLoginCode).toBeUndefined();
+      expect((active.user as any).adminSecret2FA).toBeUndefined();
+    }
+
+    const disabled = reconcileEtOAuthProfile({
+      docId: 'disabled-uid',
+      profileData: { status: 'disabled', displayName: 'Blocked User' },
+      verifiedEmail: 'edric.tkf@gmail.com',
+    });
+    expect(disabled.ok).toBe(false);
+
+    const fallbackOnly = reconcileEtOAuthProfile({
+      profileData: null,
+      verifiedEmail: 'edricteo@et.com',
+      fallbackUid: 'fallback-1',
+      fallbackDisplayName: 'Edric',
+      fallbackPhotoUrl: 'https://cdn.example.com/p.png',
+    });
+    expect(fallbackOnly.ok).toBe(true);
+    if (fallbackOnly.ok) {
+      expect(fallbackOnly.user).toEqual({
+        uid: 'fallback-1',
+        email: 'edricteo@et.com',
+        displayName: 'Edric',
+        photoURL: 'https://cdn.example.com/p.png',
+      });
+    }
+  });
+});
+
+
 

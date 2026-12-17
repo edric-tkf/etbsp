@@ -9,9 +9,8 @@ import type {
 
 export const APP_NAME = 'BILY';
 export const APP_SUBTITLE = 'Bible and Lyrics';
-export const APP_ICON_URL =
-  'https://firebasestorage.googleapis.com/v0/b/et-core-f7d05.firebasestorage.app/o/webfileshare%2FBILY%20APP%20FAV.png?alt=media&token=b3ddc8ba-ac65-47b3-9464-3c700d6f6647';
-export const APP_VERSION = '1.1.0';
+export const APP_ICON_URL = '/bily-icon.png';
+export const APP_VERSION = '2.0.0';
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   outputResolution: '1920x1080',

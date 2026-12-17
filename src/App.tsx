@@ -853,13 +853,13 @@ function ControlPanel() {
     });
   };
 
-  // Surface ET OAuth callback errors cleanly
+  // Surface ET OAuth callback errors cleanly inside workspace (IntroAuthGate shows them on entry)
   useEffect(() => {
-    if (oauthAuthError) {
+    if (oauthAuthError && introUnlocked) {
       setActiveTab('songs');
       setOauthModalOpen(true);
     }
-  }, [oauthAuthError]);
+  }, [introUnlocked, oauthAuthError]);
 
   const applyCommittedSongbookMerge = useCallback(
     async (params: {
@@ -1474,14 +1474,7 @@ function ControlPanel() {
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={APP_ICON_URL}
-            onError={(e) => {
-              const target = e.currentTarget;
-              if (!target.src.endsWith('/bily-icon.png')) {
-                target.src = '/bily-icon.png';
-              }
-            }}
             alt={`${APP_NAME} icon`}
-            referrerPolicy="no-referrer"
             className="w-7 h-7 rounded-md object-cover shrink-0 border border-[#2c323d] bg-[#11141a]"
           />
           <h1 className="font-display text-sm font-bold tracking-tight text-white whitespace-nowrap shrink-0">

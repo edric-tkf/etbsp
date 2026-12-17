@@ -34,7 +34,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION="1.1.${GITHUB_RUN_NUMBER}"
+          VERSION="2.0.${GITHUB_RUN_NUMBER}"
           npm version "$VERSION" --no-git-tag-version
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -80,7 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VERSION="1.1.${GITHUB_RUN_NUMBER}"
+          VERSION="2.0.${GITHUB_RUN_NUMBER}"
           gh release edit "v${VERSION}" --draft=false --latest
 
       - name: Verify generated files
