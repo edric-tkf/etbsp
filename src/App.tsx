@@ -39,7 +39,7 @@ import type {
   UserPreferences,
 } from './types/models';
 import {
-  APP_ICON_URL,
+  APP_IN_APP_ICON_URL,
   APP_NAME,
   APP_SUBTITLE,
   DEFAULT_DISPLAY_SETTINGS,
@@ -1473,9 +1473,9 @@ function ControlPanel() {
       <header className="h-11 shrink-0 px-3.5 border-b border-[#252a33] bg-[#171b22] flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={APP_ICON_URL}
-            alt={`${APP_NAME} icon`}
-            className="w-7 h-7 rounded-md object-cover shrink-0 border border-[#2c323d] bg-[#11141a]"
+            src={APP_IN_APP_ICON_URL}
+            alt={`${APP_NAME} logo`}
+            className="w-7 h-7 object-contain shrink-0 select-none"
           />
           <h1 className="font-display text-sm font-bold tracking-tight text-white whitespace-nowrap shrink-0">
             {APP_NAME}

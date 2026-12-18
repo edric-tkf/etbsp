@@ -10,6 +10,7 @@ import type {
 export const APP_NAME = 'BILY';
 export const APP_SUBTITLE = 'Bible and Lyrics';
 export const APP_ICON_URL = '/bily-icon.png';
+export const APP_IN_APP_ICON_URL = '/assets/aistudio/dove-white-tpbg_e4036359.png';
 export const APP_VERSION = '2.0.0';
 
 export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {

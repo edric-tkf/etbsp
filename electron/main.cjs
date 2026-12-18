@@ -23,6 +23,19 @@ let updaterInitialized = false;
 const SERVER_BOOT_ID = `${pkg.version}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const EXTERNAL_START_URL = process.env.ELECTRON_START_URL || '';
 
+function getDesktopWindowIconPath() {
+  const icoPath = path.join(__dirname, 'icon.ico');
+  const pngPath = path.join(__dirname, 'icon.png');
+  if (process.platform === 'win32' && fs.existsSync(icoPath)) {
+    return icoPath;
+  }
+  return pngPath;
+}
+
+if (process.platform === 'win32' && typeof app.setAppUserModelId === 'function') {
+  app.setAppUserModelId('com.edricteo.bily');
+}
+
 function getWorkspaceFilePath() {
   return path.join(app.getPath('userData'), 'etbsp-workspace.json');
 }
@@ -361,7 +374,7 @@ function createControlWindow() {
     minWidth: 1120,
     minHeight: 700,
     title: 'BILY — Bible and Lyrics',
-    icon: path.join(__dirname, 'icon.png'),
+    icon: getDesktopWindowIconPath(),
     backgroundColor: '#11141a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -396,7 +409,7 @@ function openDisplayWindow(fullscreen = false) {
     fullscreen,
     frame: !fullscreen,
     title: 'BILY — Presentation Output',
-    icon: path.join(__dirname, 'icon.png'),
+    icon: getDesktopWindowIconPath(),
     backgroundColor: '#000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
