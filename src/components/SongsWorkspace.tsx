@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Cloud,
   CornerDownLeft,
@@ -54,6 +54,7 @@ interface SongsWorkspaceProps {
   isSongbookSyncing: boolean;
   onMergeWithSongbookClick: () => void;
   onOpenOAuthModal: () => void;
+  scrollToSectionRequest?: { sectionId: string; nonce: number } | null;
 }
 
 const LYRICS_PLACEHOLDER = `[Verse 1]
@@ -87,6 +88,7 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
   isSongbookSyncing,
   onMergeWithSongbookClick,
   onOpenOAuthModal,
+  scrollToSectionRequest,
 }) => {
   const [editorMode, setEditorMode] = useState<'none' | 'create' | 'edit'>('none');
   const [draftTitle, setDraftTitle] = useState('');
@@ -102,6 +104,8 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const artistInputRef = useRef<HTMLInputElement | null>(null);
   const lyricsTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lyricsListRef = useRef<HTMLDivElement | null>(null);
+  const sectionHeaderRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const activeSong = useMemo(
     () => songs.find((s) => s.id === selectedSongId) || songs[0] || null,
@@ -109,6 +113,18 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
   );
 
   const slides = useMemo(() => (activeSong ? computeSongSlides(activeSong) : []), [activeSong]);
+
+  useEffect(() => {
+    if (!scrollToSectionRequest || editorMode !== 'none') return;
+    const container = lyricsListRef.current;
+    const headerEl = sectionHeaderRefs.current[scrollToSectionRequest.sectionId];
+    if (!container || !headerEl) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const headerRect = headerEl.getBoundingClientRect();
+    const targetTop = Math.max(0, container.scrollTop + (headerRect.top - containerRect.top));
+    container.scrollTo({ top: targetTop, behavior: 'smooth' });
+  }, [scrollToSectionRequest, editorMode, activeSong?.id]);
 
   const draftPreview = useMemo(() => {
     if (editorMode === 'none' || !draftLyricsText.trim()) return null;
@@ -815,7 +831,10 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
       </div>
 
       {/* Roomy List Format with clear section dividers between adjacent cells */}
-      <div className="flex-1 overflow-y-auto rounded-lg bg-[#171b22] border border-[#2c323d]">
+      <div
+        ref={lyricsListRef}
+        className="flex-1 overflow-y-auto rounded-lg bg-[#171b22] border border-[#2c323d]"
+      >
         {slides.map((slide, idx) => {
           const isNewSection = idx === 0 || slide.sectionId !== slides[idx - 1].sectionId;
           const isSelected = slide.slideIndex === selectedSlideIndex;
@@ -842,6 +861,13 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
             <React.Fragment key={slide.id}>
               {isNewSection && (
                 <div
+                  ref={(el) => {
+                    if (el) {
+                      sectionHeaderRefs.current[slide.sectionId] = el;
+                    } else {
+                      delete sectionHeaderRefs.current[slide.sectionId];
+                    }
+                  }}
                   className={`px-3.5 py-2 bg-[#12161e] flex items-center gap-2 border-b border-[#252a33] ${
                     idx > 0 ? 'border-t-2 border-t-[#2c323d]' : ''
                   }`}

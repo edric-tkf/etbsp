@@ -1,17 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Copy,
   ExternalLink,
   Keyboard,
   Monitor,
   Music2,
-  PanelRightClose,
-  PanelRightOpen,
   Play,
   Search,
   Settings as SettingsIcon,
@@ -51,6 +47,7 @@ import {
 } from './data/seedData';
 import {
   buildSingleVerseSlidePayload,
+  resolveCanonicalBookName,
   sortBibleBooks,
   sortTranslationsNltFirstNivSecond,
 } from './utils/bibleEngine';
@@ -147,6 +144,11 @@ function ControlPanel() {
   const [songSidebarSearch, setSongSidebarSearch] = useState('');
   const [selectedSongId, setSelectedSongId] = useState<string>('');
   const [selectedSongSlideIdx, setSelectedSongSlideIdx] = useState<number>(0);
+  const [songScrollRequest, setSongScrollRequest] = useState<{
+    sectionId: string;
+    nonce: number;
+  } | null>(null);
+  const songScrollNonceRef = useRef(0);
 
   // Modals & UI panels
   const [introUnlocked, setIntroUnlocked] = useState(false);
@@ -437,6 +439,18 @@ function ControlPanel() {
         : [],
     [activeTranslation, preferences.bibleBookSortOrder]
   );
+
+  const activeBibleBookObj = useMemo(
+    () =>
+      sortedActiveBibleBooks.find(
+        (b) =>
+          b.name.toLowerCase() ===
+          (resolveCanonicalBookName(selectedBook) || selectedBook).toLowerCase()
+      ) || sortedActiveBibleBooks[0] || null,
+    [sortedActiveBibleBooks, selectedBook]
+  );
+
+  const activeBibleChapters = activeBibleBookObj?.chapters || [];
 
   // Project a single Bible verse (strictly 1 verse per slide)
   const projectBibleVerse = useCallback(
@@ -1524,20 +1538,6 @@ function ControlPanel() {
 
           <button
             type="button"
-            onClick={() => updatePreferences({ quickActionsOpen: !preferences.quickActionsOpen })}
-            aria-label="Toggle quick actions panel"
-            title="Toggle Quick Actions (Q)"
-            className="p-1.5 rounded bg-[#20242c] hover:bg-[#252a33] border border-[#2c323d] text-slate-300 hover:text-white transition-colors"
-          >
-            {preferences.quickActionsOpen ? (
-              <PanelRightClose className="w-4 h-4" />
-            ) : (
-              <PanelRightOpen className="w-4 h-4" />
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={() => setSettingsOpen(true)}
             aria-label="Open settings"
             title="Settings (Ctrl/Cmd + ,)"
@@ -1832,6 +1832,7 @@ function ControlPanel() {
                   isSongbookSyncing={isSongbookSyncing}
                   onMergeWithSongbookClick={handleSongbookSyncButtonClick}
                   onOpenOAuthModal={() => setOauthModalOpen(true)}
+                  scrollToSectionRequest={songScrollRequest}
                 />
               )}
             </>
@@ -2008,45 +2009,6 @@ function ControlPanel() {
             </div>
           </div>
 
-          {/* Collapsible Quick-Actions / Shortcuts Panel */}
-          <div className="rounded-lg bg-[#20242c] border border-[#2c323d] overflow-hidden">
-            <button
-              type="button"
-              onClick={() =>
-                updatePreferences({ quickActionsOpen: !preferences.quickActionsOpen })
-              }
-              className="w-full px-2.5 py-2 flex items-center justify-between text-[11px] font-semibold text-white hover:bg-[#252a33]"
-            >
-              <span>Quick Actions & Shortcuts</span>
-              {preferences.quickActionsOpen ? (
-                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-              )}
-            </button>
-
-            {preferences.quickActionsOpen && (
-              <div className="p-2.5 pt-0 border-t border-[#2c323d]">
-                <div className="grid grid-cols-2 gap-1.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={clearOutput}
-                    className="py-1.5 px-2 rounded bg-[#171b22] hover:bg-[#252a33] border border-[#2c323d] text-[11px] font-medium text-slate-200 whitespace-nowrap"
-                  >
-                    Black / Clear
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openStandaloneDisplay}
-                    className="py-1.5 px-2 rounded bg-[#171b22] hover:bg-[#252a33] border border-[#2c323d] text-[11px] font-medium text-slate-200 whitespace-nowrap"
-                  >
-                    Popout Display
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           {/* Slide Navigation Row (1 tall row: Prev / Next) */}
           <div className="grid grid-cols-2 gap-1.5 shrink-0">
             <button
@@ -2067,8 +2029,59 @@ function ControlPanel() {
             </button>
           </div>
 
-          {/* Quick Jump to Song Parts (4 columns, thin row height) */}
-          {activeSong && activeSongSectionJumps.length > 0 && (
+          {/* Bible Mode: Chapters Quick Jump Grid (10 per row) */}
+          {activeTab === 'bible' && activeBibleBookObj && activeBibleChapters.length > 0 && (
+            <div className="rounded-lg bg-[#20242c] border border-[#2c323d] p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <span className="text-[11px] font-semibold text-slate-300 truncate">
+                  Chapters
+                </span>
+                <span className="text-[10px] text-slate-500 truncate max-w-[170px]">
+                  {activeBibleBookObj.name}
+                </span>
+              </div>
+              <div className="grid grid-cols-10 gap-0.5">
+                {activeBibleChapters.map((ch) => {
+                  const isSelectedChapter =
+                    activeBibleBookObj.name.toLowerCase() ===
+                      (resolveCanonicalBookName(selectedBook) || selectedBook).toLowerCase() &&
+                    selectedChapter === ch.number;
+                  const isLiveChapter =
+                    presentation.isLive &&
+                    presentation.activeType === 'bible' &&
+                    presentation.bible?.translationId === activeTranslation?.id &&
+                    presentation.bible?.book.toLowerCase() ===
+                      activeBibleBookObj.name.toLowerCase() &&
+                    presentation.bible?.chapter === ch.number;
+
+                  return (
+                    <button
+                      key={ch.number}
+                      type="button"
+                      title={`${activeBibleBookObj.name} Chapter ${ch.number}`}
+                      onClick={() => {
+                        setSelectedBook(activeBibleBookObj.name);
+                        setSelectedChapter(ch.number);
+                        setSelectedVerse(ch.verses[0]?.number || 1);
+                      }}
+                      className={`h-7 px-0 rounded text-[11px] font-medium font-mono-tabular border transition-colors flex items-center justify-center min-w-0 ${
+                        isLiveChapter
+                          ? 'bg-emerald-600 border-emerald-500 text-white font-semibold'
+                          : isSelectedChapter
+                          ? 'bg-blue-600 border-blue-500 text-white font-semibold'
+                          : 'bg-[#171b22] hover:bg-[#252a33] border-[#2c323d] text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {ch.number}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Songs Mode: Quick Jump to Song Parts (4 columns, thin row height) */}
+          {activeTab === 'songs' && activeSong && activeSongSectionJumps.length > 0 && (
             <div className="rounded-lg bg-[#20242c] border border-[#2c323d] p-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 px-0.5">
                 <span className="text-[11px] font-semibold text-slate-300 truncate">
@@ -2094,7 +2107,14 @@ function ControlPanel() {
                       key={jump.sectionId}
                       type="button"
                       title={jump.title}
-                      onClick={() => projectSongSlide(activeSong, jump.firstSlideIndex)}
+                      onClick={() => {
+                        projectSongSlide(activeSong, jump.firstSlideIndex);
+                        songScrollNonceRef.current += 1;
+                        setSongScrollRequest({
+                          sectionId: jump.sectionId,
+                          nonce: songScrollNonceRef.current,
+                        });
+                      }}
                       className={`h-7 px-1.5 rounded text-[11px] font-medium truncate border transition-colors ${
                         isLiveSection
                           ? 'bg-red-600 border-red-500 text-white font-semibold'
