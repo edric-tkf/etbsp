@@ -435,3 +435,164 @@ export function describeLyricCursorLocation(
   };
 }
 
+export interface RawTextSlideLocation {
+  sectionTitle: string;
+  lines: string[];
+  lineNumbers: number[]; // 1-based line numbers in rawText
+  startOffset: number; // Start of the slide's first line
+  cursorOffset: number; // End of the slide's first line (ideal break spot between line 1 & 2)
+  endOffset: number; // End of the slide's last line
+}
+
+/**
+ * Maps a song slide index (e.g. the 2 lines currently displayed on screen) to its exact
+ * character offsets and line numbers inside `rawText`, handling repeated sections and
+ * intentional blank-line slide breaks identically to `parseSongTXT`.
+ */
+export function findSlideLocationInRawText(
+  song: Song,
+  rawText: string,
+  targetSlideIndex: number
+): RawTextSlideLocation | null {
+  if (!rawText) return null;
+
+  const slides = computeSongSlides(song);
+  if (slides.length === 0) return null;
+
+  const clampedIdx = Math.max(0, Math.min(slides.length - 1, targetSlideIndex));
+  const targetSlide = slides[clampedIdx];
+  const targetSectionIdx = song.sections.findIndex((s) => s.id === targetSlide.sectionId);
+
+  let targetSlideInSectionIdx = 0;
+  for (let i = 0; i < clampedIdx; i++) {
+    if (slides[i].sectionId === targetSlide.sectionId) {
+      targetSlideInSectionIdx += 1;
+    }
+  }
+
+  interface RawLineEntry {
+    lineIndex: number;
+    text: string;
+    trimmed: string;
+    startOffset: number;
+    endOffset: number;
+  }
+
+  const normalized = rawText.replace(/\r/g, '');
+  const splitLines = normalized.split('\n');
+  const rawLineEntries: RawLineEntry[] = [];
+  let runningOffset = 0;
+  for (let i = 0; i < splitLines.length; i++) {
+    const text = splitLines[i];
+    rawLineEntries.push({
+      lineIndex: i,
+      text,
+      trimmed: text.trim(),
+      startOffset: runningOffset,
+      endOffset: runningOffset + text.length,
+    });
+    runningOffset += text.length + 1;
+  }
+
+  const parsedSections: Array<{ title: string; entries: RawLineEntry[] }> = [];
+  let currentTitle = 'Verse 1';
+  let currentEntries: RawLineEntry[] = [];
+
+  const flush = () => {
+    const copy = [...currentEntries];
+    while (copy.length > 0 && copy[0].trimmed === '') copy.shift();
+    while (copy.length > 0 && copy[copy.length - 1].trimmed === '') copy.pop();
+    if (copy.some((e) => e.trimmed.length > 0)) {
+      parsedSections.push({ title: currentTitle, entries: copy });
+    }
+    currentEntries = [];
+  };
+
+  for (const entry of rawLineEntries) {
+    if (!entry.trimmed) {
+      if (currentEntries.length > 0 && currentEntries[currentEntries.length - 1].trimmed !== '') {
+        currentEntries.push(entry);
+      }
+      continue;
+    }
+    if (isSectionHeading(entry.trimmed)) {
+      flush();
+      currentTitle = normalizeSectionHeading(entry.trimmed);
+      continue;
+    }
+    currentEntries.push(entry);
+  }
+  flush();
+
+  if (targetSectionIdx >= 0 && targetSectionIdx < parsedSections.length) {
+    const sec = parsedSections[targetSectionIdx];
+    const groups: RawLineEntry[][] = [];
+    let currentGroup: RawLineEntry[] = [];
+
+    for (const entry of sec.entries) {
+      if (!entry.trimmed) {
+        if (currentGroup.length > 0) {
+          groups.push(currentGroup);
+          currentGroup = [];
+        }
+        continue;
+      }
+      currentGroup.push(entry);
+    }
+    if (currentGroup.length > 0) {
+      groups.push(currentGroup);
+    }
+
+    const chunks: RawLineEntry[][] = [];
+    for (const group of groups) {
+      for (let i = 0; i < group.length; i += MAX_LINES_PER_SONG_SLIDE) {
+        chunks.push(group.slice(i, i + MAX_LINES_PER_SONG_SLIDE));
+      }
+    }
+
+    const matchedChunk = chunks[targetSlideInSectionIdx];
+    if (matchedChunk && matchedChunk.length > 0) {
+      const first = matchedChunk[0];
+      const last = matchedChunk[matchedChunk.length - 1];
+      return {
+        sectionTitle: sec.title || targetSlide.sectionTitle,
+        lines: matchedChunk.map((e) => e.trimmed),
+        lineNumbers: matchedChunk.map((e) => e.lineIndex + 1),
+        startOffset: first.startOffset,
+        cursorOffset: first.endOffset,
+        endOffset: last.endOffset,
+      };
+    }
+  }
+
+  // Fallback: match the first displayed line directly inside rawText
+  const firstNeedle = targetSlide.lines[0]?.trim().toLowerCase();
+  if (firstNeedle) {
+    const matchedIdx = rawLineEntries.findIndex(
+      (e) => e.trimmed.toLowerCase() === firstNeedle
+    );
+    if (matchedIdx >= 0) {
+      const first = rawLineEntries[matchedIdx];
+      const second =
+        targetSlide.lines[1] &&
+        rawLineEntries[matchedIdx + 1]?.trimmed.toLowerCase() ===
+          targetSlide.lines[1].trim().toLowerCase()
+          ? rawLineEntries[matchedIdx + 1]
+          : null;
+      const last = second || first;
+      return {
+        sectionTitle: targetSlide.sectionTitle,
+        lines: second ? [first.trimmed, second.trimmed] : [first.trimmed],
+        lineNumbers: second ? [first.lineIndex + 1, second.lineIndex + 1] : [first.lineIndex + 1],
+        startOffset: first.startOffset,
+        cursorOffset: first.endOffset,
+        endOffset: last.endOffset,
+      };
+    }
+  }
+
+  return null;
+}
+
+
+

@@ -15,6 +15,7 @@ import {
 import {
   computeSongSlides,
   describeLyricCursorLocation,
+  findSlideLocationInRawText,
   getSongCategory,
   insertLyricBreakAtLocation,
   parseSongTXT,
@@ -881,6 +882,55 @@ describe('BILY Features: Book Sorting, Lyric Break Helper & Display Defaults', (
     const midPos = midLine.indexOf('O my soul');
     const midInserted = insertLyricBreakAtLocation(midLine, midPos);
     expect(midInserted.nextText).toBe('Praise the Lord\n\nO my soul');
+  });
+
+  it('maps the on-screen 2-line slide directly to its exact raw lyrics offset including repeated sections', () => {
+    const raw = [
+      '[Verse 1]',
+      'Ive got Joy',
+      'Joy of the Lord',
+      '',
+      'Giving me strength',
+      '',
+      '[Chorus]',
+      'Sing hallelujah',
+      'Praise His name',
+      '',
+      '[Verse 2]',
+      'Walk in the light',
+      'Day after day',
+      '',
+      '[Chorus]',
+      'Sing hallelujah',
+      'Praise His name',
+    ].join('\n');
+
+    const { song } = parseSongTXT(raw, { id: 'joy', title: 'Joy' });
+    const slides = computeSongSlides(song);
+    // Slides:
+    // 0: Verse 1 [Ive got Joy, Joy of the Lord]
+    // 1: Verse 1 [Giving me strength]
+    // 2: Chorus #1 [Sing hallelujah, Praise His name]
+    // 3: Verse 2 [Walk in the light, Day after day]
+    // 4: Chorus #2 [Sing hallelujah, Praise His name]
+    expect(slides).toHaveLength(5);
+
+    const firstSlideLoc = findSlideLocationInRawText(song, raw, 0);
+    expect(firstSlideLoc?.lines).toEqual(['Ive got Joy', 'Joy of the Lord']);
+    expect(firstSlideLoc?.lineNumbers).toEqual([2, 3]);
+    expect(firstSlideLoc?.sectionTitle).toBe('Verse 1');
+    // Inserting a line break right at cursorOffset splits those exact 2 lines cleanly
+    const split = insertLyricBreakAtLocation(raw, firstSlideLoc!.cursorOffset);
+    expect(split.nextText.startsWith('[Verse 1]\nIve got Joy\n\nJoy of the Lord\n')).toBe(true);
+
+    // Repeated Chorus #2 resolves to lines 16–17, NOT Chorus #1 (lines 8–9)
+    const secondChorusLoc = findSlideLocationInRawText(song, raw, 4);
+    expect(secondChorusLoc?.sectionTitle).toBe('Chorus');
+    expect(secondChorusLoc?.lines).toEqual(['Sing hallelujah', 'Praise His name']);
+    expect(secondChorusLoc?.lineNumbers).toEqual([16, 17]);
+    expect(raw.slice(secondChorusLoc!.startOffset, secondChorusLoc!.endOffset)).toBe(
+      'Sing hallelujah\nPraise His name'
+    );
   });
 
   it('provides BILY defaults for Bible animation, Song Details overlay, and book sort order', () => {

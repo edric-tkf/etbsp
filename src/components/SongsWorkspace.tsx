@@ -26,6 +26,7 @@ import type {
 import {
   computeSongSlides,
   describeLyricCursorLocation,
+  findSlideLocationInRawText,
   insertLyricBreakAtLocation,
   parseSongTXT,
   songToRawText,
@@ -126,6 +127,44 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
     container.scrollTo({ top: targetTop, behavior: 'smooth' });
   }, [scrollToSectionRequest, editorMode, activeSong?.id]);
 
+  const isOnScreenLive = Boolean(
+    activeSong &&
+      presentation.isLive &&
+      presentation.activeType === 'song' &&
+      presentation.song?.songId === activeSong.id
+  );
+
+  const onScreenSlideIndex = useMemo(() => {
+    if (!activeSong || slides.length === 0) return -1;
+    if (isOnScreenLive && typeof presentation.song?.slideIndex === 'number') {
+      return Math.max(0, Math.min(slides.length - 1, presentation.song.slideIndex));
+    }
+    return Math.max(0, Math.min(slides.length - 1, selectedSlideIndex));
+  }, [activeSong, slides.length, isOnScreenLive, presentation.song?.slideIndex, selectedSlideIndex]);
+
+  const onScreenSlide =
+    onScreenSlideIndex >= 0 && onScreenSlideIndex < slides.length
+      ? slides[onScreenSlideIndex]
+      : null;
+
+  const focusTextareaAtOffset = (cursorOffset: number, lineNumber?: number) => {
+    window.requestAnimationFrame(() => {
+      const target = lyricsTextareaRef.current;
+      if (!target) return;
+      target.focus();
+      target.setSelectionRange(cursorOffset, cursorOffset);
+      if (typeof lineNumber === 'number' && lineNumber > 0) {
+        const computed = window.getComputedStyle(target);
+        const lineHeightPx = parseFloat(computed.lineHeight) || 22;
+        const targetScrollTop = Math.max(
+          0,
+          (lineNumber - 1) * lineHeightPx - target.clientHeight * 0.35
+        );
+        target.scrollTop = targetScrollTop;
+      }
+    });
+  };
+
   const draftPreview = useMemo(() => {
     if (editorMode === 'none' || !draftLyricsText.trim()) return null;
     return parseSongTXT(draftLyricsText, {
@@ -133,6 +172,11 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
       artist: draftArtist,
     });
   }, [editorMode, draftLyricsText, draftTitle, draftArtist]);
+
+  const draftOnScreenLoc = useMemo(() => {
+    if (editorMode !== 'edit' || !activeSong || onScreenSlideIndex < 0) return null;
+    return findSlideLocationInRawText(activeSong, draftLyricsText, onScreenSlideIndex);
+  }, [editorMode, activeSong, draftLyricsText, onScreenSlideIndex]);
 
   const startCreating = () => {
     setDraftTitle('');
@@ -148,14 +192,29 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
   const startEditing = () => {
     if (!activeSong) return;
     const raw = songToRawText(activeSong);
+    const loc =
+      onScreenSlideIndex >= 0
+        ? findSlideLocationInRawText(activeSong, raw, onScreenSlideIndex)
+        : null;
+    const initialCursorPos = loc ? loc.cursorOffset : 0;
+
     setDraftTitle(activeSong.title);
     setDraftArtist(activeSong.artist || '');
     setDraftLyricsText(raw);
     setDraftError(null);
-    setLyricsCursorPos(raw.length);
+    setLyricsCursorPos(initialCursorPos);
     setBreakTooltipOpen(false);
     setActiveField('lyrics');
     setEditorMode('edit');
+
+    focusTextareaAtOffset(initialCursorPos, loc?.lineNumbers[0]);
+  };
+
+  const handleJumpToOnScreenLocation = () => {
+    if (!draftOnScreenLoc) return;
+    setActiveField('lyrics');
+    setLyricsCursorPos(draftOnScreenLoc.cursorOffset);
+    focusTextareaAtOffset(draftOnScreenLoc.cursorOffset, draftOnScreenLoc.lineNumbers[0]);
   };
 
   const syncLyricsCursorFromTextarea = () => {
@@ -515,26 +574,116 @@ export const SongsWorkspace: React.FC<SongsWorkspaceProps> = ({
               </div>
             </div>
 
-            {/* Obvious Current Cursor Location Strip */}
-            <div className="rounded bg-[#11141a] border border-[#252a33] px-2.5 py-1.5 flex items-center justify-between gap-3 text-[11px]">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-amber-300 font-semibold shrink-0">
-                  Current Location (Line {cursorInfo.lineNumber}):
-                </span>
-                <span className="font-mono-tabular text-slate-200 truncate">
-                  {cursorInfo.beforeOnLine || (
-                    <span className="text-slate-500 italic">start of line</span>
-                  )}
-                  <span
-                    className="inline-block w-0.5 h-3.5 bg-amber-400 align-middle mx-0.5 animate-pulse"
-                    aria-hidden="true"
-                  />
-                  {cursorInfo.afterOnLine}
-                </span>
+            {/* Obvious Current Location Strip (anchored to on-screen lyrics & live cursor) */}
+            <div className="rounded bg-[#11141a] border border-[#252a33] px-2.5 py-2 space-y-1.5 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-amber-300 font-semibold shrink-0">
+                    Current Location (Line {cursorInfo.lineNumber}):
+                  </span>
+                  {draftOnScreenLoc &&
+                    lyricsCursorPos >= draftOnScreenLoc.startOffset &&
+                    lyricsCursorPos <= draftOnScreenLoc.endOffset && (
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                          isOnScreenLive
+                            ? 'bg-red-600/20 text-red-300 border border-red-500/40'
+                            : 'bg-blue-600/20 text-blue-300 border border-blue-500/40'
+                        }`}
+                      >
+                        {isOnScreenLive ? 'On Screen' : 'Selected Slide'} · {draftOnScreenLoc.sectionTitle}
+                      </span>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {draftOnScreenLoc &&
+                    (lyricsCursorPos < draftOnScreenLoc.startOffset ||
+                      lyricsCursorPos > draftOnScreenLoc.endOffset) && (
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={handleJumpToOnScreenLocation}
+                        className="px-2 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/50 text-[10px] font-semibold text-blue-200 transition-colors"
+                      >
+                        Go to {isOnScreenLive ? 'On-Screen' : 'Selected'} Slide
+                      </button>
+                    )}
+                  <span className="text-[10px] text-slate-400 hidden sm:inline">
+                    Break inserts at the amber bar │
+                  </span>
+                </div>
               </div>
-              <span className="text-[10px] text-slate-400 shrink-0 hidden sm:inline">
-                Break inserts at the amber bar │
-              </span>
+
+              <div className="font-mono-tabular text-slate-200 leading-snug space-y-0.5">
+                {draftOnScreenLoc &&
+                lyricsCursorPos >= draftOnScreenLoc.startOffset &&
+                lyricsCursorPos <= draftOnScreenLoc.endOffset &&
+                draftOnScreenLoc.lines.length >= 2 ? (
+                  draftOnScreenLoc.lineNumbers.map((lineNum, idx) => {
+                    const isCursorLine = cursorInfo.lineNumber === lineNum;
+                    const lineText = draftOnScreenLoc.lines[idx] || '';
+                    return (
+                      <div
+                        key={lineNum}
+                        className={`flex items-center gap-2 truncate ${
+                          isCursorLine ? 'text-white' : 'text-slate-400'
+                        }`}
+                      >
+                        <span className="text-[10px] text-slate-500 w-6 shrink-0">
+                          L{lineNum}
+                        </span>
+                        <span className="truncate">
+                          {isCursorLine ? (
+                            <>
+                              {cursorInfo.beforeOnLine || (
+                                <span className="text-slate-500 italic">start of line</span>
+                              )}
+                              <span
+                                className="inline-block w-0.5 h-3.5 bg-amber-400 align-middle mx-0.5 animate-pulse"
+                                aria-hidden="true"
+                              />
+                              {cursorInfo.afterOnLine}
+                            </>
+                          ) : (
+                            lineText
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="flex items-center gap-2 truncate">
+                    <span className="text-[10px] text-slate-500 w-6 shrink-0">
+                      L{cursorInfo.lineNumber}
+                    </span>
+                    <span className="truncate">
+                      {cursorInfo.beforeOnLine || (
+                        <span className="text-slate-500 italic">start of line</span>
+                      )}
+                      <span
+                        className="inline-block w-0.5 h-3.5 bg-amber-400 align-middle mx-0.5 animate-pulse"
+                        aria-hidden="true"
+                      />
+                      {cursorInfo.afterOnLine}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {onScreenSlide &&
+                draftOnScreenLoc &&
+                (lyricsCursorPos < draftOnScreenLoc.startOffset ||
+                  lyricsCursorPos > draftOnScreenLoc.endOffset) && (
+                  <div className="pt-1 border-t border-[#252a33]/80 flex items-center gap-2 text-[10px] text-slate-400 truncate">
+                    <span className="shrink-0 font-semibold text-slate-300">
+                      {isOnScreenLive ? 'On Screen:' : 'Selected:'}
+                    </span>
+                    <span className="font-mono-tabular truncate">
+                      {onScreenSlide.lines.join('  /  ')}
+                    </span>
+                  </div>
+                )}
             </div>
 
             <textarea
