@@ -76,7 +76,15 @@ async function startServer() {
   app.use(express.json({ limit: '50mb' }));
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = (req.url || '/').split('?')[0];
+    if (pathname === '/ws') {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        wss.emit('connection', ws, req);
+      });
+    }
+  });
 
   let persistedWorkspace: WorkspaceRecord | null = readWorkspaceFromDisk();
   let latestPresentationPayload: unknown = persistedWorkspace?.presentationState || null;
@@ -272,13 +280,41 @@ async function startServer() {
   });
 
   if (!isProduction) {
+    const isHmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
+        hmr: !isHmrDisabled,
+        ws: isHmrDisabled ? false : { server, path: '/__vite_hmr' },
+        watch: isHmrDisabled ? null : {},
+        allowedHosts: true,
       },
       appType: 'spa',
     });
+    if (isHmrDisabled) {
+      // Vite 8 still injects /@vite/client and unconditionally opens an HMR
+      // WebSocket to port 24678 even when hmr/ws are false in middlewareMode.
+      // Preserve all exports (updateStyle, createHotContext, etc.) but omit
+      // the dead transport.connect call.
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result) {
+            next();
+            return;
+          }
+          const patched = result.code.replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR disabled (DISABLE_HMR=true): skip dead WebSocket connect */'
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.send(patched);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use((req, res, next) => {
       if (
         req.path === '/' ||
