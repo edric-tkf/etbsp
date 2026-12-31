@@ -2,7 +2,7 @@ import { getApps, initializeApp, type FirebaseApp, type FirebaseOptions } from '
 import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 
 export const SONGBOOK_COLLECTION = 'pnw-lyrics';
-export const ET_OAUTH_CENTRAL_URL = 'https://et-central.softr.app';
+export const ET_OAUTH_CENTRAL_URL = 'https://central.edricteokf.com/';
 export const ET_OAUTH_USER_STORAGE_KEY = 'et_links_user';
 export const ET_OAUTH_REDIRECT_STORAGE_KEY = 'et_auth_redirect';
 
